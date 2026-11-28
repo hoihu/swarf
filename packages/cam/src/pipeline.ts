@@ -28,14 +28,14 @@ export interface Refused {
  */
 export function runnable(job: Job, analysis: Analysis, o: { fromSegment?: number } = {}): Runnable | Refused {
   const seg = o.fromSegment ?? 0;
-  if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program), job.machine.kind);
+  if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program, { aligned: analysis.aligned }), job.machine.kind);
   const rest = resumeFrom(job, analysis.program, seg);
   // what the generator and the alignment say about operations still to run, and the simulation of the rest
   const done = new Set(analysis.program.segments.slice(0, seg).map((s) => s.opId));
   const found = [...analysis.diagnostics.filter((d) => d.move === undefined && !(d.opId && done.has(d.opId))), ...rest.diagnostics];
   const key = (d: Diagnostic) => `${d.code}|${d.opId ?? ''}|${d.move ?? ''}|${d.message}`;
   const unique = [...new Map(errorsOf(found).map((d) => [key(d), d])).values()];
-  return judge(unique, emit(job, rest.program, { fromSegment: seg }), job.machine.kind);
+  return judge(unique, emit(job, rest.program, { fromSegment: seg, aligned: rest.aligned }), job.machine.kind);
 }
 
 /** The emitted text with the check errors found for it: refused if there are any, or if the lint finds something. */

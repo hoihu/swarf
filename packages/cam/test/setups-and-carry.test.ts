@@ -26,6 +26,7 @@ import {
   analyze,
   hasErrors,
   emit,
+  runnable,
 } from '../src/index.ts';
 import type { JobInput } from '../src/schema.ts';
 
@@ -143,6 +144,63 @@ describe('the block as measured on the machine', () => {
     const cuts = xyz(emit(job, analyze(job).program).text).filter((p) => p.g === '1' && p.z < top(p.x, p.y) - 0.1);
     expect(cuts.length).toBeGreaterThan(10);
     for (const p of cuts) expect(p.z).toBeCloseTo(top(p.x, p.y) - 0.2, 2);
+  });
+
+  describe('travel and clamps are checked where the turned program really goes', () => {
+    const pocket = (x: number, y: number, patch: Partial<JobInput>) => withOps('mill', [{ type: 'mill_pocket_rect', tool: 1, x, y, w: 20, h: 20, zBottom: -1 }], patch);
+    const block = { kind: 'block' as const, x: 80, y: 50, z: 15, top: 0 };
+    // 2 mm behind the pocket's back wall; turned 3° the pocket's far corner swings 3.5 mm towards it
+    const clamp = { name: 'clamp back', x0: 50, y0: 42, x1: 70, y1: 50, top: 5 };
+    const near = (patch: Partial<JobInput> = {}) => pocket(50, 20, { stock: block, obstacles: [clamp], ...patch });
+    // in the far corner of the travel (X300 Y200); turned -5° it swings out past X300
+    const corner = (patch: Partial<JobInput> = {}) => pocket(270, 145, { stock: { kind: 'block', x: 300, y: 180, z: 15, top: 0 }, ...patch });
+
+    it('a turned block next to a clamp runs into it', () => {
+      expect(codes(near())).not.toContain('OBSTACLE');
+      const job = near({ measured: { angle: 3, top: [] } });
+      const d = analyze(job).diagnostics.filter((x) => x.code === 'OBSTACLE');
+      expect(d).toHaveLength(1);
+      expect(d[0]).toMatchObject({ severity: 'error', opId: 'op1' });
+      expect(d[0]!.message).toContain('clamp back');
+      // its move is one of the drawn program's, for the preview
+      expect(d[0]!.move).toBeLessThan(analyze(job).moves);
+      expect(runnable(job, analyze(job)).ok).toBe(false);
+      // turned the other way it swings away from the clamp
+      expect(codes(near({ measured: { angle: -3, top: [] } }))).not.toContain('OBSTACLE');
+    });
+
+    it('a turned program that leaves the travel is OUT_OF_RANGE', () => {
+      expect(codes(corner())).not.toContain('OUT_OF_RANGE');
+      const job = corner({ measured: { angle: -5, top: [] } });
+      const d = analyze(job).diagnostics.filter((x) => x.code === 'OUT_OF_RANGE');
+      expect(d).toHaveLength(1);
+      expect(d[0]!.message).toMatch(/Move to X30\d\.\d\d /);
+      expect(runnable(job, analyze(job)).ok).toBe(false);
+    });
+
+    it('what runs is the turned program that was checked', () => {
+      const job = Job.parse({ ...EXAMPLES.mill(), measured: { angle: 0.5 } });
+      const a = analyze(job);
+      expect(a.aligned.program).not.toBe(a.program);
+      const r = runnable(job, a);
+      expect(r).toMatchObject({ ok: true, ...emit(job, a.program, { aligned: a.aligned }) });
+      const turned = a.diagnostics.find((d) => d.code === 'TURNED')!;
+      expect(turned.message).toContain('the preview has them, which shows the block as drawn');
+      expect(turned.message).not.toContain('to spare');
+    });
+
+    it('found once when the block as drawn already has it', () => {
+      const job = near({ obstacles: [{ ...clamp, y0: 38 }], measured: { angle: 3, top: [] } });
+      expect(codes(job).filter((c) => c === 'OBSTACLE')).toHaveLength(1);
+    });
+
+    it('a job without measurements says just what it said before', () => {
+      // pinned before the second pass existed
+      const pin = (job: Job) => analyze(job).diagnostics.map((d) => [d.code, d.opId, d.move, d.message]);
+      expect(pin(EXAMPLES.mill())).toEqual([['BELOW_STOCK', 'op3', 92, "T3 goes to Z-15.00, 0.50 mm below the block's bottom (Z-14.50): into whatever it sits on. Put a sacrificial plate under it, or parallels clear of this spot."]]);
+      expect(pin(near({ obstacles: [{ ...clamp, y0: 38 }] }))).toEqual([['OBSTACLE', 'op1', 17, 'T1 runs into clamp back (X50…70 Y38…50, up to Z5.0) near X53.00 Y35.06 Z-1.00: keep this operation clear of it.']]);
+      expect(pin(pocket(290, 20, {}))).toEqual([['OUT_OF_RANGE', 'op1', 4, "Move to X307.00 Y23.00 Z-0.03 leaves the machine's travel."]]);
+    });
   });
 });
 

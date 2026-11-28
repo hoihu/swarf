@@ -61,8 +61,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   for the lathe: where the air is free there depends on the bar. Run inside `runnable`.
 - **The block as measured** (`cam/src/align.ts`): `Job.measured` (angle, touched top) is applied
   in `emit()`: the program turned about the zero, followed cuts in short pieces at the surface's
-  height. Checks and preview stay on the block as drawn; `alignmentChecks` says what that leaves
-  open.
+  height. `analyze` aligns the program once (`Analysis.aligned`) and `runnable` emits that very
+  program. The material checks and the preview stay on the block as drawn; the travel and
+  obstacle checks run on the drawn and on the aligned program (both are in work coordinates), so
+  a measured block can only add errors. `alignmentChecks` says what is left open.
 - **Setups** (`cam/src/setups.ts`, `carry.ts`): the job is one setup; the others wait in
   `job.setups` and switching swaps them. `carried(job)` gives the setup in hand its start: the
   part of the setup before, turned, as columns of metal (`MillMaterial.spans`) with the height

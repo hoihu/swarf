@@ -5,8 +5,8 @@
  */
 import type { Diagnostic } from './diagnostic.ts';
 import { generate, retract, withIds } from './generate.ts';
-import { walk, type Program } from './program.ts';
-import { alignmentChecks } from './align.ts';
+import { walk, type Move, type Program } from './program.ts';
+import { alignPieces, alignmentChecks, type Aligned } from './align.ts';
 import { carried } from './carry.ts';
 import { plannedSeconds } from './planner.ts';
 import { cone, toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
@@ -16,6 +16,8 @@ import { MATERIALS } from './materials.ts';
 
 export interface Analysis {
   program: Program;
+  /** The program as emitted: for the block as measured (align.ts), checked for travel and clamps too. */
+  aligned: Aligned;
   diagnostics: Diagnostic[];
   /** Material after the whole program (or after `upTo` moves). */
   material: LatheMaterial | MillMaterial | null;
@@ -28,8 +30,10 @@ const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p
 /**
  * Run the material model over the first `upTo` moves (all by default) and report problems.
  * `walls`: note where the cutter leaves walls in the material, for drawing it (MillMaterial.ex/ey); the checks do not need it.
+ * `aligned`: the program as it will be emitted for the block as measured (align.ts); the clamps and
+ * the travel are checked on it as well, the material on the block as drawn.
  */
-export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean } = {}): { material: LatheMaterial | MillMaterial | null; diagnostics: Diagnostic[] } {
+export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned } = {}): { material: LatheMaterial | MillMaterial | null; diagnostics: Diagnostic[] } {
   const docOf = (tool: Tool) => cuttingData(tool, job.workMaterial).doc;
   const diagnostics: Diagnostic[] = [];
   const lathe = program.kind === 'lathe';
@@ -55,21 +59,15 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     for (const s of program.segments)
       if (s.rpm > job.machine.chuckMaxRpm) once({ severity: 'error', code: 'CHUCK_RPM', message: `${s.label} runs the spindle at ${s.rpm} rpm, above the chuck's rated ${job.machine.chuckMaxRpm} rpm.`, opId: s.opId });
   const step = lathe ? 0.1 : Math.max(0.1, (material as MillMaterial).cell * 0.5);
-  let prevType: string | null = null;
-
-  for (const { seg, index, from, move } of walk(program)) {
-    if (index >= upTo) break;
-    const segment = program.segments[seg]!;
-    const opId = segment.opId;
-    const tool = toolOf(job, segment.tool) as Tool;
-    const pts = samplePath(from, move, step);
+  // where the machine goes: the clamps and the travel (in work coordinates, where they really are)
+  const reach = (tool: Tool, from: Vec3, pts: Vec3[], move: Move, index: number, opId: string, report = once) => {
     // obstacles (mill): the tool is a cylinder from its tip up; any move, rapids too, must keep it clear
     if (!lathe && job.obstacles.length && tool) {
       const r = (tool.diameter ?? 0) / 2;
       for (const o of job.obstacles) {
         const p = [from, ...pts].find((q) => q.z < o.top - 1e-6 && Math.hypot(Math.max(o.x0 - q.x, 0, q.x - o.x1), Math.max(o.y0 - q.y, 0, q.y - o.y1)) < r - 1e-6);
         if (p) {
-          once({
+          report({
             severity: 'error',
             code: 'OBSTACLE',
             message: `T${tool.id} runs into ${o.name} (X${o.x0.toFixed(0)}…${o.x1.toFixed(0)} Y${o.y0.toFixed(0)}…${o.y1.toFixed(0)}, up to Z${o.top.toFixed(1)}) near ${fmt(p, false)}${move.type === 'rapid' ? ' on a rapid: raise the clearance in the machine settings above it' : ': keep this operation clear of it'}.`,
@@ -84,10 +82,20 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     for (const p of pts) {
       const out = p.x < env.min.x - 1e-6 || p.x > env.max.x + 1e-6 || p.z < env.min.z - 1e-6 || p.z > env.max.z + 1e-6 || (!lathe && (p.y < env.min.y - 1e-6 || p.y > env.max.y + 1e-6));
       if (out) {
-        once({ severity: 'error', code: 'OUT_OF_RANGE', message: `Move to ${fmt(move.to, lathe)} leaves the machine's travel.`, opId, move: index });
+        report({ severity: 'error', code: 'OUT_OF_RANGE', message: `Move to ${fmt(move.to, lathe)} leaves the machine's travel.`, opId, move: index });
         break;
       }
     }
+  };
+  let prevType: string | null = null;
+
+  for (const { seg, index, from, move } of walk(program)) {
+    if (index >= upTo) break;
+    const segment = program.segments[seg]!;
+    const opId = segment.opId;
+    const tool = toolOf(job, segment.tool) as Tool;
+    const pts = samplePath(from, move, step);
+    reach(tool, from, pts, move, index, opId);
     if (lathe) {
       const lm = material as LatheMaterial;
       const [lo] = LatheMaterial.footprint(tool);
@@ -168,6 +176,15 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
         once({ severity: 'warning', code: 'DOC_HIGH', message: `Side cut is ${depth.toFixed(2)} mm deep; T${tool.id} in ${MATERIALS[job.workMaterial].name.toLowerCase()} should take about ${docOf(tool)} mm per pass.`, opId, move: index });
     }
   }
+  if (o.aligned && o.aligned.program !== program) {
+    // its moves told by the drawn move they came from (followed cuts went out in pieces)
+    const drawnOf = o.aligned.pieces?.flatMap((n, i) => Array<number>(n).fill(i));
+    const turned = (d: Diagnostic) => once({ ...d, message: `${d.message.slice(0, -1)}, with the block as measured.` });
+    for (const { seg, index, from, move } of walk(o.aligned.program)) {
+      const segment = o.aligned.program.segments[seg]!;
+      reach(toolOf(job, segment.tool) as Tool, from, samplePath(from, move, step), move, drawnOf?.[index] ?? index, segment.opId, turned);
+    }
+  }
   return { material, diagnostics };
 }
 
@@ -189,11 +206,13 @@ export function analyze(job: Job): Analysis {
 
 function work(job: Job): Analysis {
   const gen = generate(job);
-  const sim = simulate(job, gen.program);
+  const aligned = alignPieces(job, gen.program);
+  const sim = simulate(job, gen.program, Infinity, { aligned });
   let moves = 0;
   for (const s of gen.program.segments) moves += s.moves.length;
   return {
     program: gen.program,
+    aligned,
     diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program)],
     material: sim.material,
     seconds: plannedSeconds(gen.program, job.machine),
@@ -210,10 +229,13 @@ export const hasErrors = (d: { severity: string }[]) => errorsOf(d).length > 0;
  * and what the checks say about it. Everything before `seg` is taken as done (its material gone);
  * the tool comes to `seg` from the home position, not from where the segment before ended, so
  * that way is put into the program (the segment before now ends at home) and checked like any
- * other. Emit the result with `fromSegment: seg`. `firstMove`: the index of `seg`'s first move.
+ * other. Emit the result (its `aligned`) with `fromSegment: seg`. `firstMove`: the index of `seg`'s first move.
  */
-export function resumeFrom(job: Job, program: Program, seg: number): { program: Program; diagnostics: Diagnostic[]; firstMove: number; added: number } {
-  if (seg <= 0 || seg >= program.segments.length) return { program, diagnostics: simulate(job, program).diagnostics, firstMove: 0, added: 0 };
+export function resumeFrom(job: Job, program: Program, seg: number): { program: Program; aligned: Aligned; diagnostics: Diagnostic[]; firstMove: number; added: number } {
+  if (seg <= 0 || seg >= program.segments.length) {
+    const aligned = alignPieces(job, program);
+    return { program, aligned, diagnostics: simulate(job, program, Infinity, { aligned }).diagnostics, firstMove: 0, added: 0 };
+  }
   const before = program.segments[seg - 1]!;
   let end = program.home;
   for (let i = seg - 1; i >= 0; i--) {
@@ -229,6 +251,7 @@ export function resumeFrom(job: Job, program: Program, seg: number): { program: 
   let firstMove = 0;
   for (let i = 0; i < seg; i++) firstMove += segments[i]!.moves.length;
   // what matters is what will be run: the way from home into the segment, and everything after
-  const diagnostics = simulate(job, joined).diagnostics.filter((d) => d.move === undefined || d.move >= firstMove - way.length);
-  return { program: joined, diagnostics, firstMove, added: way.length };
+  const aligned = alignPieces(job, joined);
+  const diagnostics = simulate(job, joined, Infinity, { aligned }).diagnostics.filter((d) => d.move === undefined || d.move >= firstMove - way.length);
+  return { program: joined, aligned, diagnostics, firstMove, added: way.length };
 }

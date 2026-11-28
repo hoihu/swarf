@@ -76,8 +76,14 @@ export function alignProgram(job: Job, program: Program, step = 1): Program {
   return alignPieces(job, program, step).program;
 }
 
-/** As alignProgram, and into how many moves each of the drawn program's moves went (null: one each). */
-export function alignPieces(job: Job, program: Program, step = 1): { program: Program; pieces: number[] | null } {
+/** The program as emitted, and into how many moves each of the drawn program's moves went (null: one each). */
+export interface Aligned {
+  program: Program;
+  pieces: number[] | null;
+}
+
+/** As alignProgram, with the pieces. */
+export function alignPieces(job: Job, program: Program, step = 1): Aligned {
   const m = job.measured;
   if (!m || program.kind !== 'mill' || !isAligned(job)) return { program, pieces: null };
   const pieces: number[] = [];
@@ -123,7 +129,7 @@ export function alignPieces(job: Job, program: Program, step = 1): { program: Pr
   return { program: { ...program, home: turn(program.home), segments }, pieces };
 }
 
-/** What the checks should say about measured things being applied (they ran on the block as drawn). */
+/** What the checks should say about measured things being applied (the material checks ran on the block as drawn). */
 export function alignmentChecks(job: Job, program: Program): Diagnostic[] {
   const out: Diagnostic[] = [];
   const m = job.measured;
@@ -160,7 +166,7 @@ export function alignmentChecks(job: Job, program: Program): Diagnostic[] {
     let at = program.home;
     for (const seg of program.segments) for (const mv of seg.moves) { r = Math.max(r, Math.hypot(at.x, at.y), Math.hypot(mv.to.x, mv.to.y)); at = mv.to; }
     const shift = r * Math.abs((m.angle * Math.PI) / 180);
-    if (shift > 0.5) out.push({ severity: 'warning', code: 'TURNED', message: `The G-code is turned ${m.angle.toFixed(2)}° with the block as measured: moves land up to ${shift.toFixed(1)} mm from where the checks and the preview have them. Clamps and travel limits were checked for the block as drawn; keep that much to spare.` });
+    if (shift > 0.5) out.push({ severity: 'warning', code: 'TURNED', message: `The G-code is turned ${m.angle.toFixed(2)}° with the block as measured: moves land up to ${shift.toFixed(1)} mm from where the preview has them, which shows the block as drawn. Clamps and travel limits are checked on the turned program as well.` });
   }
   return out;
 }
