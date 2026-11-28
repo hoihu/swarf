@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, analyze, area, importDrawing, profileFromDrawing, importDxf, importSvg, parsePathData, parseTransform, type MillMaterial } from '../src/index.ts';
+import { EXAMPLES, Job, analyze, area, circleGroups, importDrawing, profileFromDrawing, importDxf, importSvg, parsePathData, parseTransform, type MillMaterial } from '../src/index.ts';
 
 /** A minimal DXF: header units and entities, as group code / value pairs. */
 function dxf(units: number, entities: (string | number)[][]): string {
@@ -107,5 +107,50 @@ describe('importing into a job', () => {
     expect(a.diagnostics.filter((d) => d.severity === 'error')).toEqual([]);
     const m = a.material as MillMaterial;
     expect(m.h[Math.floor(15 / m.cell) * m.nx + Math.floor(15 / m.cell)]).toBeCloseTo(-2, 3);
+  });
+});
+
+describe('circles from the drawing', () => {
+  const near = (c: { x: number; y: number; d: number } | undefined, x: number, y: number, d: number) => {
+    expect(c!.x).toBeCloseTo(x, 6);
+    expect(c!.y).toBeCloseTo(y, 6);
+    expect(c!.d).toBeCloseTo(d, 6);
+  };
+
+  it('keeps CIRCLE entities with centre and diameter, not the outline around them', () => {
+    const { shape } = importDrawing('plate.dxf', dxf(4, [LWPOLY(true, [[0, 0], [60, 0], [60, 40], [0, 40]]), CIRCLE(10, 10, 2.75), CIRCLE(50, 30, 4)]), EXAMPLES.mill());
+    const cs = [...shape.circles!].sort((a, b) => a.d - b.d);
+    expect(cs).toHaveLength(2);
+    near(cs[0], 10, 10, 5.5);
+    near(cs[1], 50, 30, 8);
+  });
+
+  it('recognises closed polylines made of arcs as circles, but not polygons or rounded squares', () => {
+    const { shape } = importDrawing(
+      'p.dxf',
+      dxf(4, [
+        LWPOLY(true, [[10, 20, 1], [20, 20, 1]]), // two half circles: Ø10 at 15,20
+        LWPOLY(true, [[45, 20, Math.tan(Math.PI / 6)], [33.75, 20 + 3.75 * Math.sqrt(3), Math.tan(Math.PI / 3)]]), // 120° + 240°: Ø15 at 37.5,20
+        LWPOLY(true, Array.from({ length: 6 }, (_, i) => [80 + 5 * Math.cos((i * Math.PI) / 3), 20 + 5 * Math.sin((i * Math.PI) / 3)] as [number, number])), // a hexagon: corners on a circle, sides not
+        LWPOLY(true, [[100, 10, 0], [108, 10, Math.tan(Math.PI / 8)], [110, 12, 0], [110, 20, Math.tan(Math.PI / 8)], [108, 22, 0], [100, 22, 0]]), // rounded corners
+      ]),
+      EXAMPLES.mill(),
+    );
+    const cs = [...shape.circles!].sort((a, b) => a.x - b.x);
+    expect(cs).toHaveLength(2);
+    near(cs[0], 15, 20, 10);
+    near(cs[1], 37.5, 20, 15);
+  });
+
+  it('keeps two circles on one centre (a counterbore) as two', () => {
+    const { shape } = importDrawing('cb.dxf', dxf(4, [CIRCLE(30, 20, 2.75), CIRCLE(30, 20, 4.5)]), EXAMPLES.mill());
+    expect(shape.circles!.map((c) => c.d).sort()).toEqual([5.5, 9].map((d) => expect.closeTo(d, 6)));
+  });
+
+  it('groups circles by diameter to 0.01 mm, the commonest first', () => {
+    const c = (d: number) => ({ x: 0, y: 0, d });
+    expect(circleGroups([c(8), ...Array.from({ length: 8 }, (_, i) => c(i ? 5.5 : 5.5004)), c(8.001)])).toBe('8 × Ø5.5, 2 × Ø8');
+    expect(circleGroups([c(3), c(6.35), c(6.35)])).toBe('2 × Ø6.35, 1 × Ø3');
+    expect(circleGroups([])).toBe('');
   });
 });

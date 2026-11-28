@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
+  import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, circleGroups, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
   import { issuesByField, machineFields, machineFrom, machineValue, opFields, toolFieldsFor } from './form.ts';
@@ -221,7 +221,7 @@
           {#each job.shapes as sh (sh.id)}
             {@const z = sizeOf(sh)}
             <div class="drawing">
-              <span class="what"><span class="label">{sh.id} · {sh.name}</span><span class="sub">{z.w.toFixed(1)} × {z.h.toFixed(1)} mm, {sh.paths.length} path{sh.paths.length === 1 ? '' : 's'}</span></span>
+              <span class="what"><span class="label">{sh.id} · {sh.name}</span><span class="sub">{z.w.toFixed(1)} × {z.h.toFixed(1)} mm, {sh.paths.length} path{sh.paths.length === 1 ? '' : 's'}{sh.circles?.length ? `; ${circleGroups(sh.circles)}` : ''}</span></span>
               {#if job.machine.kind === 'mill'}
                 <label class="at">X <input value={z.x.toFixed(2)} onchange={(e) => moveShape(sh.id, 'x', e)} aria-label="{sh.id} left edge X" /></label>
                 <label class="at">Y <input value={z.y.toFixed(2)} onchange={(e) => moveShape(sh.id, 'y', e)} aria-label="{sh.id} bottom edge Y" /></label>
