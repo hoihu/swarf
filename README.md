@@ -505,8 +505,9 @@ function, `runnable` in `packages/cam/src/pipeline.ts`.
 The `window.__swarf*` handles the browser scripts drive (the machine among them) exist only in
 `npm run dev`; a built app has none.
 
-- every move against the machine's travel, the chuck (lathe) and the job's obstacles (mill:
-  clamps, straps, vise jaws from the laser scan or typed in), rapids too, and the way to and
+- every move against the machine's travel (set under Setup → Machine settings), the chuck
+  (lathe) and the job's obstacles (mill: clamps, straps, vise jaws from the laser scan or typed
+  in), rapids too, and the way to and
   from the tool-change position; with a measured block, travel and obstacles once more on the
   program as written for it (turned, following the top);
 - rapids into material; plunges with a cutter that is not centre-cutting; cuts deeper than the
@@ -528,7 +529,8 @@ job knows to stand on the table and switches the laser off however it ends.
 What is not checked: the tool holder and spindle nose against clamps (only the cutter, as a
 cylinder from its tip up); where work zero really is (a wrong zero moves everything); tool
 length (each tool's Z is touched off at its tool change); the travel in machine coordinates
-(the envelope is in work coordinates as you entered it: keep the controller's soft limits on);
+(the envelope is the travel set under Setup → Machine settings, in work coordinates, lathe X as
+a diameter: keep the controller's soft limits on);
 work offsets other than G54, G92 or a tool length offset being active while probing. The
 material model is coarse (no nose radius, no drill point angle), so it catches crashes, not
 every gouge; with a measured block it works on the block as drawn. The chat's AI can only edit the job; it has no way to move the machine, change the
