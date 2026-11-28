@@ -182,6 +182,14 @@ describe('drawings', () => {
     const got = JSON.parse(runCamTool(p, 'get_job', {})!.content);
     expect(got.job.shapes[0].paths).toEqual([{ closed: true, points: 4 }, { closed: false, points: 2 }]);
   });
+
+  it('lists the circles of a drawing grouped by diameter', () => {
+    const shape = {
+      id: 's1', name: 'flange.dxf', at: { x: 0, y: 0 }, paths: [{ closed: true, pts: [[0, 0], [40, 0], [40, 30], [0, 30]] as [number, number][] }],
+      circles: [...Array.from({ length: 8 }, (_, i) => ({ x: 5 + 4 * i, y: 5, d: 5.5 })), { x: 10, y: 20, d: 8 }, { x: 30, y: 20, d: 8 }],
+    };
+    expect(formatJobContext({ ...EXAMPLES.mill(), shapes: [shape] })).toMatch(/s1 flange\.dxf: .*; circles: 8 × Ø5\.5, 2 × Ø8\n/);
+  });
 });
 
 describe('agent loop', () => {

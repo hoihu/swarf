@@ -26,6 +26,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `xMode: 'radius'`. Mill X0 Y0 is the stock's
   front-left corner, Z0 the top after facing. A mill operation without `zTop` starts from the Z
   of the last `mill_face` before it in the same setup, else from the stock top.
+  An imported drawing is a `Shape`: its paths, and `circles` (centre as drawn, Ø), one per
+  closed path that is a circle to 0.01 mm (`importers/index.ts`), so a counterbore is two.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).

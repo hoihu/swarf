@@ -15,7 +15,7 @@ export { diffJobs, isEmptyDiff, type JobDiff } from './diff.ts';
 export { importDxf } from './importers/dxf.ts';
 export { importSvg, parsePathData, parseTransform } from './importers/svg.ts';
 export { offsetRegion, area, bbox, inRegion } from './geom2d.ts';
-export { importDrawing } from './importers/index.ts';
+export { circleGroups, importDrawing } from './importers/index.ts';
 export { fitArcs } from './arcfit.ts';
 export { profileFromDrawing } from './importers/lathe.ts';
 export { MATERIALS, MaterialId, defaultToolMaterial } from './materials.ts';

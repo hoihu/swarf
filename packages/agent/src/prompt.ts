@@ -1,7 +1,7 @@
 /**
  * System prompt (static, cacheable) and the per-turn job state that travels with each user message.
  */
-import { MATERIALS, reviewJob, setupList, analyze, area, bbox, cuttingData, opLabel, profileFromDrawing, type Job } from '@swarf/cam';
+import { MATERIALS, reviewJob, setupList, analyze, area, bbox, circleGroups, cuttingData, opLabel, profileFromDrawing, type Job } from '@swarf/cam';
 import { formatDiagnostics } from './tools.ts';
 
 /** How to build jobs: shared by the in-app agent and the MCP instructions for Claude Code. */
@@ -95,7 +95,8 @@ export function formatJobContext(job: Job): string {
       lines.push(
         `  ${sh.id} ${sh.name}: ${(b.maxX - b.minX).toFixed(1)} × ${(b.maxY - b.minY).toFixed(1)} mm, on the stock at X${b.minX.toFixed(1)}–${b.maxX.toFixed(1)} Y${b.minY.toFixed(1)}–${b.maxY.toFixed(1)}; ` +
           `${closed.length} closed outline(s)${areas.length ? ` (largest ${areas[0]!.toFixed(0)} mm²${areas.length > 1 ? `, others ${areas.slice(1, 6).map((a) => a.toFixed(0)).join(', ')} mm²` : ''})` : ''}` +
-          (open ? `, ${open} open path(s)` : ''),
+          (open ? `, ${open} open path(s)` : '') +
+          (sh.circles?.length ? `; circles: ${circleGroups(sh.circles)}` : ''),
       );
     }
   }

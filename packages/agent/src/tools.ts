@@ -203,7 +203,7 @@ export function runCamTool(port: JobPort, name: string, input: unknown): ToolOut
       return {
         // drawings as a summary: their points would swamp the answer
         content: JSON.stringify({
-          job: { ...job, shapes: job.shapes.map((sh) => ({ id: sh.id, name: sh.name, at: sh.at, paths: sh.paths.map((p) => ({ closed: p.closed, points: p.pts.length })) })) },
+          job: { ...job, shapes: job.shapes.map((sh) => ({ id: sh.id, name: sh.name, at: sh.at, paths: sh.paths.map((p) => ({ closed: p.closed, points: p.pts.length })), circles: sh.circles })) },
           checks: a.diagnostics,
           seconds: Math.round(a.seconds),
         }),

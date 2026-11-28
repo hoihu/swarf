@@ -336,6 +336,8 @@ export const Shape = z.object({
   name: z.string(),
   /** Polylines (arcs and curves already as short segments), as drawn. */
   paths: z.array(z.object({ closed: z.boolean(), pts: z.array(z.tuple([mm, mm])).min(2) })).min(1),
+  /** The closed paths that are circles (centre as drawn, diameter), found on import; one per path, so a counterbore is two. */
+  circles: z.array(z.object({ x: mm, y: mm, d: pos })).optional(),
   /** Where the drawing's origin goes on the stock (X0 Y0 = front-left corner). */
   at: z.object({ x: mm, y: mm }).default({ x: 0, y: 0 }),
 });
