@@ -63,7 +63,7 @@ class Store {
 
   analysis: Analysis = $derived(analyze(this.job));
   /** The G-code as shown (also while the job has errors). */
-  gcode: Emitted = $derived(emit(this.job, this.analysis.program));
+  gcode: Emitted = $derived(emit(this.job, this.analysis.program, { aligned: this.analysis.aligned }));
   /** The G-code that may leave the program (download, save, Run), or why there is none. */
   ready: Runnable | Refused = $derived(runnable(this.job, this.analysis));
 

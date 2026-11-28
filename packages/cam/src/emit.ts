@@ -6,7 +6,7 @@
  * M30 (the full list: README "What works", G-code). No cutter compensation, canned cycles, macros or tool length offsets: the generator does
  * all of that, so the preview shows exactly what the machine will do.
  */
-import { alignPieces, alignmentLines } from './align.ts';
+import { alignPieces, alignmentLines, type Aligned } from './align.ts';
 import { walk, type Program } from './program.ts';
 import { toolOf, type Job } from './schema.ts';
 
@@ -45,11 +45,12 @@ const comment = (s: string) => `(${s.replace(/[()]/g, '')})`;
  * `fromSegment`: write the program from that segment on only (starting again after a stop, see
  * `resumeFrom` in check.ts). It begins like any tool change: the tool is asked for, the modes
  * said, and the tool rises straight up before it goes anywhere. `lineOfMove` still counts every
- * move of the program; those left out have line -1.
+ * move of the program; those left out have line -1. `aligned`: `drawn` as already aligned (the
+ * one the checks looked at, Analysis.aligned).
  */
-export function emit(job: Job, drawn: Program, o: { fromSegment?: number } = {}): Emitted {
+export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligned?: Aligned } = {}): Emitted {
   // the block as it was measured on the machine: turned, its top followed (align.ts)
-  const { program, pieces } = alignPieces(job, drawn);
+  const { program, pieces } = o.aligned ?? alignPieces(job, drawn);
   const from = o.fromSegment ?? 0;
   const lathe = program.kind === 'lathe';
   const dia = lathe && job.machine.xMode === 'diameter';

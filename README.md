@@ -252,7 +252,8 @@ Two of the measurements can be kept with the job and are then applied when the G
 
 The preview and the checks go on showing the block as drawn; the G-code's head, the G-code tab
 and the setup sheet say what is applied, and the checks note how far the turned moves land from
-where they looked (clamps and travel were checked unturned). The measurements belong to one
+where the preview has them. The travel and the clamps are checked on the program as written too,
+turned and following the top. The measurements belong to one
 clamping: "Forget" them when the block comes out. An operation that is to follow a top that was
 not touched, or was touched somewhere else, gets a note; a top standing higher than the travel
 height is an error.
@@ -506,7 +507,8 @@ The `window.__swarf*` handles the browser scripts drive (the machine among them)
 
 - every move against the machine's travel, the chuck (lathe) and the job's obstacles (mill:
   clamps, straps, vise jaws from the laser scan or typed in), rapids too, and the way to and
-  from the tool-change position;
+  from the tool-change position; with a measured block, travel and obstacles once more on the
+  program as written for it (turned, following the top);
 - rapids into material; plunges with a cutter that is not centre-cutting; cuts deeper than the
   flutes; boring where there is no hole; threading without spindle sync; a spindle speed above the
   chuck's rated maximum, when it is set (speeds are kept under it);
@@ -529,7 +531,7 @@ length (each tool's Z is touched off at its tool change); the travel in machine 
 (the envelope is in work coordinates as you entered it: keep the controller's soft limits on);
 work offsets other than G54, G92 or a tool length offset being active while probing. The
 material model is coarse (no nose radius, no drill point angle), so it catches crashes, not
-every gouge. The chat's AI can only edit the job; it has no way to move the machine, change the
+every gouge; with a measured block it works on the block as drawn. The chat's AI can only edit the job; it has no way to move the machine, change the
 machine's limits or remove obstacles.
 
 ## Origin
