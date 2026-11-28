@@ -163,11 +163,14 @@ export function toolFieldsFor(tool: Record<string, unknown>): Field[] {
   return toolFields.filter((f) => !skip.includes(f.key) || tool[f.key] !== undefined);
 }
 
-/** zod issues keyed by their top-level field. */
+const AXES = [['min', 'x'], ['max', 'x'], ['min', 'y'], ['max', 'y'], ['min', 'z'], ['max', 'z']] as const;
+const travelKey = (end: string, axis: string) => `${end}${axis.toUpperCase()}`;
+
+/** zod issues keyed by their top-level field (the envelope's by its travel field). */
 export function issuesByField(e: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const i of e.issues) {
-    const k = String(i.path[0] ?? '_');
+    const k = i.path[0] === 'envelope' ? travelKey(String(i.path[1]), String(i.path[2])) : String(i.path[0] ?? '_');
     out[k] ??= i.message;
   }
   return out;
@@ -175,8 +178,34 @@ export function issuesByField(e: z.ZodError): Record<string, string> {
 
 const machineSchema = z.toJSONSchema(Machine, { io: 'input', unrepresentable: 'any' }) as Json;
 
-/** Machine settings (the travel envelope stays out of the form for now). */
+/** Machine settings, the travel envelope as six numbers (lathe: X as a diameter, no Y). */
 export function machineFields(kind: MachineKind): Field[] {
   const latheOnly = ['xMode', 'spindleSync', 'chuckDiameter', 'chuckMaxRpm'];
-  return fields(machineSchema, ['kind', 'envelope', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true }));
+  const travel = AXES.filter(([, a]) => kind === 'mill' || a !== 'y').map(([end, a]): Field => ({
+    key: travelKey(end, a), label: `Travel ${a.toUpperCase()} ${end}${kind === 'lathe' && a === 'x' ? ' (Ø)' : ''}`, kind: 'number', unit: 'mm', required: true,
+  }));
+  return [...fields(machineSchema, ['kind', 'envelope', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...travel];
+}
+
+/** The machine as the form shows it. */
+export function machineValue(m: Machine): Record<string, unknown> {
+  const { envelope, ...rest } = m;
+  const out: Record<string, unknown> = { ...rest };
+  for (const [end, a] of AXES) out[travelKey(end, a)] = envelope[end][a] * (m.kind === 'lathe' && a === 'x' ? 2 : 1);
+  return out;
+}
+
+/** The form's value back as a machine (to parse); lathe X back to a radius, lathe Y kept. */
+export function machineFrom(value: Record<string, unknown>, was: Machine): Record<string, unknown> {
+  const rest: Record<string, unknown> = { ...value, kind: was.kind };
+  const envelope = { min: { ...was.envelope.min }, max: { ...was.envelope.max } } as Record<string, Record<string, unknown>>;
+  for (const [end, a] of AXES) {
+    const k = travelKey(end, a);
+    const v = rest[k];
+    delete rest[k];
+    if (was.kind === 'lathe' && a === 'y') continue;
+    // a cleared field stays empty, so the parse says so
+    envelope[end]![a] = was.kind === 'lathe' && a === 'x' && typeof v === 'number' ? v / 2 : v;
+  }
+  return { ...rest, envelope };
 }

@@ -2,7 +2,7 @@
   import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
-  import { issuesByField, machineFields, opFields, toolFieldsFor } from './form.ts';
+  import { issuesByField, machineFields, machineFrom, machineValue, opFields, toolFieldsFor } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
@@ -116,7 +116,7 @@
   // ---- machine settings
   let machineDraft = $state<{ value: Record<string, unknown>; errors: Record<string, string> } | null>(null);
   function editMachine(value: Record<string, unknown>): void {
-    const m = Machine.safeParse({ ...value, kind: job.machine.kind, envelope: job.machine.envelope });
+    const m = Machine.safeParse(machineFrom(value, job.machine));
     if (!m.success) {
       machineDraft = { value, errors: issuesByField(m.error) };
       return;
@@ -330,7 +330,7 @@
       <p class="muted">{job.machine.name}: {job.machine.minRpm}–{job.machine.maxRpm} rpm, feed up to {job.machine.maxFeed} mm/min.</p>
       <details class="add">
         <summary>Machine settings</summary>
-        <SchemaForm fields={machineFields(job.machine.kind)} value={machineDraft?.value ?? (job.machine as Record<string, unknown>)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
+        <SchemaForm fields={machineFields(job.machine.kind)} value={machineDraft?.value ?? machineValue(job.machine)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
       </details>
     {:else if tab === 'tools'}
       <ol class="ops">
