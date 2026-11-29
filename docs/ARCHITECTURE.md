@@ -37,6 +37,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `generate` fills the diameter and pitch not typed (the depth follows the pitch), so moves and
   checks are those of the typed values. A typed value wins; one that contradicts the name is a
   `THREAD_NOT_STANDARD` note. A name not in the table fails validation.
+  A mill may have `machine.rotary` (a 4th axis along X: letter, chuck side, direction, chuck size
+  that must be typed, rate, travel, holding, tailstock; `docs/4th-axis-plan.md` section 2); absent
+  is the 3-axis mill. It is kept and edited, and nothing reads it yet: no A word is written.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).

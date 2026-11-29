@@ -344,7 +344,7 @@
       <p class="muted">{job.machine.name}: {job.machine.minRpm}–{job.machine.maxRpm} rpm, feed up to {job.machine.maxFeed} mm/min.</p>
       <details class="add">
         <summary>Machine settings</summary>
-        <SchemaForm fields={machineFields(job.machine.kind)} value={machineDraft?.value ?? machineValue(job.machine)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
+        <SchemaForm fields={machineFields(job.machine.kind, machineDraft?.value ?? machineValue(job.machine))} value={machineDraft?.value ?? machineValue(job.machine)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
       </details>
     {:else if tab === 'tools'}
       <ol class="ops">

@@ -18,6 +18,9 @@ import {
   Job,
   analyze,
   hasErrors,
+  emit,
+  MILL,
+  millWithRotary,
 } from '../src/index.ts';
 
 describe('job files and the tool library', () => {
@@ -199,5 +202,42 @@ describe('worth a look', () => {
       { type: 'lathe_thread', tool: 4, diameter: 10, pitch: 1.5, zEnd: -13 },
     ]);
     expect(look(relieved)).not.toContain('THREAD_NO_RELIEF');
+  });
+});
+
+describe('the rotary in Machine settings (nothing uses it yet)', () => {
+  it('an old job file without a rotary opens as it did: a 3-axis mill', () => {
+    const old = JSON.parse(jobFile(EXAMPLES.mill()));
+    expect(old.job.machine.rotary).toBeUndefined();
+    const job = openJobFile(JSON.stringify(old));
+    expect(job).toEqual(EXAMPLES.mill());
+    expect('rotary' in job.machine).toBe(false);
+  });
+
+  it('a rotary comes back from the job file, with the plan\'s defaults filled in', () => {
+    const job = Job.parse({ ...EXAMPLES.mill(), machine: { ...MILL, rotary: { chuckDiameter: 80, chuckLength: 40 } } });
+    expect(job.machine.rotary).toEqual({
+      letter: 'A', along: 'x', chuckSide: 'left', positive: 'top-to-back', chuckDiameter: 80, chuckLength: 40,
+      maxRate: 3600, accel: 720, travel: 'continuous', holding: 'motor', approach: 'positive',
+    });
+    expect(openJobFile(jobFile(job))).toEqual(job);
+    const odd = Job.parse({ ...job, machine: { ...job.machine, rotary: { ...job.machine.rotary, letter: 'B', travel: { min: -90, max: 90 }, tailstock: { diameter: 30, length: 60 } } } });
+    expect(openJobFile(jobFile(odd))).toEqual(odd);
+  });
+
+  it('a rotary needs its chuck size typed in: 0 or none is refused', () => {
+    expect(() => Job.parse({ ...EXAMPLES.mill(), machine: { ...MILL, rotary: { chuckDiameter: 0, chuckLength: 40 } } })).toThrow();
+    expect(() => Job.parse({ ...EXAMPLES.mill(), machine: { ...MILL, rotary: { chuckLength: 40 } } })).toThrow();
+    expect(() => millWithRotary(0, 40)).toThrow();
+  });
+
+  it('the "grblHAL mill with rotary" profile: Z may go to minus the chuck radius; the G-code is the same', () => {
+    const m = millWithRotary(100, 50);
+    expect(m.name).toBe('grblHAL mill with rotary');
+    expect(m.envelope.min.z).toBe(-50);
+    expect(m.rotary?.letter).toBe('A');
+    const job = EXAMPLES.mill();
+    const withRotary = { ...job, machine: { ...job.machine, rotary: m.rotary } };
+    expect(emit(withRotary, analyze(withRotary).program).text).toBe(emit(job, analyze(job).program).text);
   });
 });

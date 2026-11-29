@@ -160,6 +160,15 @@ describe('setups', () => {
   });
 });
 
+describe('the rotary in the job state', () => {
+  it('one line when the mill has one, none without', () => {
+    const job = EXAMPLES.mill();
+    expect(formatJobContext(job)).not.toMatch(/rotary/);
+    const ctx = formatJobContext({ ...job, machine: { ...job.machine, rotary: { letter: 'A', along: 'x', chuckSide: 'left', positive: 'top-to-back', chuckDiameter: 80, chuckLength: 40, maxRate: 3600, accel: 720, travel: 'continuous', holding: 'motor', approach: 'positive' } } });
+    expect(ctx).toMatch(/^rotary: A along X, chuck on the left Ø80 × 40 mm, \+A turns the top to the back; no operation uses it yet$/m);
+  });
+});
+
 describe('review', () => {
   it('the job state carries what is worth a look, for a review to start from', () => {
     const job = { ...EXAMPLES.mill(), operations: [...EXAMPLES.mill().operations].reverse() };

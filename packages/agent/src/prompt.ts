@@ -59,6 +59,8 @@ export function formatJobContext(job: Job): string {
       (m.chuckDiameter ? `, chuck Ø${m.chuckDiameter}` : '') +
       (m.chuckMaxRpm ? `, chuck ≤ ${m.chuckMaxRpm} rpm` : ''),
   );
+  const r = m.rotary;
+  if (r) lines.push(`rotary: ${r.letter} along X, chuck on the ${r.chuckSide} Ø${r.chuckDiameter} × ${r.chuckLength} mm, +${r.letter} turns the top to the ${r.positive === 'top-to-back' ? 'back' : 'front'}; no operation uses it yet`);
   const mat = MATERIALS[job.workMaterial];
   lines.push(`stock: ${stockText(job)}; material: ${job.workMaterial} (${mat.name}${job.material ? `, ${job.material}` : ''}), speeds and feeds from it`);
   lines.push('tools:');

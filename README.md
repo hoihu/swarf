@@ -349,6 +349,7 @@ whole flow without hardware and is how it is tested.
 | Chatter | the microphone tells a ring between the teeth's own tones from a clean cut, and offers the spindle speeds in step with it as spindle override |
 | Setups | a part in several clampings: the block turned (flipped, a face up), each setup with its own zero, operations, clamps and sheet page; points carried over a turn |
 | Adaptive clearing | pockets with `strategy: adaptive`: a small bite over the whole depth of the flutes, spreading from a helix, instead of rings level by level |
+| Rotary (4th axis) | the mill's Machine settings know a rotary chuck along X (axis letter, chuck side, which way +A turns, chuck size, rate, travel, tailstock); stored with the job, not used by any operation yet ([plan](docs/4th-axis-plan.md)) |
 | Agent | Claude or any OpenAI-compatible model; edits are validated, every edit answers with the checks, and the turn is not finished while errors remain |
 
 Threading needs grblHAL in lathe mode with an index + pulse encoder ($32=2, $38, PID tuned), and

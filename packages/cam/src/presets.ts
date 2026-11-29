@@ -3,7 +3,7 @@
  * for each. The tools carry no cutting data of their own: speeds, feeds and depth of cut come
  * from the job's workpiece material (materials.ts); set a tool's values to override.
  */
-import { Job, type JobInput, type Machine, type Tool } from './schema.ts';
+import { Job, Rotary, type JobInput, type Machine, type Tool } from './schema.ts';
 
 const LATHE: Machine = {
   kind: 'lathe',
@@ -37,6 +37,12 @@ export const MILL: Machine = {
   junctionDeviation: 0.01,
   arcTolerance: 0.005,
 };
+
+/** The mill with a rotary of the chuck size typed in: Z may go down to minus the chuck radius (below the axis). */
+export function millWithRotary(chuckDiameter: number, chuckLength: number): Machine {
+  const rotary = Rotary.parse({ chuckDiameter, chuckLength });
+  return { ...MILL, name: 'grblHAL mill with rotary', envelope: { ...MILL.envelope, min: { ...MILL.envelope.min, z: -chuckDiameter / 2 } }, rotary };
+}
 
 const LATHE_TOOLS: Tool[] = [
   { id: 1, name: 'Turning, CCMT 09 R0.4 carbide', type: 'turning', edgeLength: 3, noseRadius: 0.4 },
