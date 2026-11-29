@@ -594,6 +594,20 @@ export const SetupPart = z.object({
 });
 export type SetupPart = z.infer<typeof SetupPart>;
 
+/** A dimension the user stated (the part contract), held against the finished part by the checks. Lathe only, diameters only for now. */
+const Intent = z.object({
+  id: z.string().optional(),
+  kind: z.literal('diameter'),
+  /** Where along the part (Z, mm): inside the diameter, not on its shoulder. */
+  at: z.number(),
+  /** The diameter asked for, mm. */
+  value: pos,
+  /** How far the part may be off, mm (± on the diameter); default INTENT_TOL. */
+  tol: z.number().nonnegative().optional(),
+  /** The words it came from ("pin Ø20 h9"). */
+  source: z.string().optional(),
+});
+
 export const Job = z.object({
   name: z.string(),
   machine: Machine,
@@ -611,6 +625,8 @@ export const Job = z.object({
   /** How the work is held and anything else to remember at the machine, free text; printed on the setup sheet. */
   notes: z.string().optional(),
   measured: Measured.optional(),
+  /** The part contract: dimensions the user stated; one that the finished part misses is an error. */
+  intent: z.array(Intent).default([]),
   /**
    * A part made in several clampings (mill). The job's own stock, operations, obstacles, notes and
    * measurements are those of the setup in hand; the others wait here, in order, with the place

@@ -62,6 +62,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   slices of one Ø (at least 5 slices) are diameters, everything between them one blend (chamfer,
   radius, taper); bores the same. It carries its resolution (one slice) and a note of what the
   model leaves out. Shown under the operations; the mill readout is to follow.
+- **The part contract** (`cam/src/intent.ts`): `Job.intent` lists stated dimensions (only
+  `kind: 'diameter'` at a Z, lathe). `intentChecks(job, analysis)` reads the final `LatheMaterial`
+  there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by
+  more than `tol` (default 0.05) plus one slice, `INTENT_UNMEASURED` (a note) where the model
+  cannot tell. Run in `analyze` with the other checks.
 - **The gate** (`cam/src/pipeline.ts`): `runnable(job, analysis, { fromSegment? })` emits the
   program (or the rest of it from a segment, see `resumeFrom`) and answers `{ ok: true, text,
   lineOfMove }` or `{ ok: false, errors }`: the check errors plus the lint's findings, each an

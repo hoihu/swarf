@@ -9,6 +9,7 @@ import { walk, type Move, type Program } from './program.ts';
 import { alignPieces, alignmentChecks, type Aligned } from './align.ts';
 import { carried } from './carry.ts';
 import { plannedSeconds } from './planner.ts';
+import { intentChecks } from './intent.ts';
 import { cone, toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
 import { LatheMaterial, MillMaterial, samplePath } from './sim.ts';
 import { cuttingData } from './feeds.ts';
@@ -213,7 +214,7 @@ function work(job: Job): Analysis {
   return {
     program: gen.program,
     aligned,
-    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program)],
+    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...intentChecks(job, sim)],
     material: sim.material,
     seconds: plannedSeconds(gen.program, job.machine),
     moves,
