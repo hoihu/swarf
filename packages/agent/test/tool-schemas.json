@@ -224,6 +224,16 @@
          "description": "Radial allowance left for one finishing pass",
          "type": "number",
          "minimum": 0
+        },
+        "finishBy": {
+         "description": "measured: cut as two programs. Program 1 ends after roughing to the allowance; the user measures; program 2 takes the finish pass corrected by the reading, then the rest of the job",
+         "type": "string",
+         "const": "measured"
+        },
+        "measured": {
+         "description": "finishBy measured: the Ø the user measured after program 1. Only the user types this in",
+         "type": "number",
+         "exclusiveMinimum": 0
         }
        },
        "required": [

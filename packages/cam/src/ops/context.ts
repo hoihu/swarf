@@ -12,6 +12,8 @@ export interface OpContext {
   c: number;
   /** Mill: the top as the last mill_face of this setup left it (undefined: not faced yet, the stock top). */
   faced?: number | undefined;
+  /** A lathe_turn finished by measuring: which of its two programs, and the Ø correction for the finish pass. */
+  measure?: { part: 1 | 2; dx: number } | undefined;
 }
 
 /** Lathe: the radius and Z where rapids are always in the air (above the bar, in front of its face). */

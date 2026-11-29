@@ -50,6 +50,11 @@ export class LatheMaterial {
     this.b = new Float32Array(this.n);
   }
 
+  /** The same material, to cut on without changing this one. */
+  copy(): LatheMaterial {
+    return Object.assign(Object.create(LatheMaterial.prototype) as LatheMaterial, this, { r: this.r.slice(), b: this.b.slice() });
+  }
+
   /** Z of the chuck face. */
   get chuckZ(): number {
     return this.z0;
