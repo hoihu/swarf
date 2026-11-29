@@ -337,7 +337,7 @@ whole flow without hardware and is how it is tested.
 | Speeds and feeds | from the workpiece material (aluminium, free-cutting steel, steel, stainless, brass, plastic) × the tool (HSS or carbide, turning / grooving / threading / drilling / milling): cutting speed, feed per rev or per tooth, depth per pass. A tool's own values override the table; everything is clamped to the machine |
 | Entry and finish | ramped entry for pockets and contours, helical entry for circular pockets; lathe chamfers compensated for the insert's nose radius |
 | Time | estimated like grbl's planner: acceleration and junction deviation, forward and backward pass |
-| Checks | machine travel, chuck collision, rapids into material, boring into solid material, boring bars that don't fit or reach, cuts deeper than the flutes or the depth of cut for the material, plunging with a non-centre-cutting endmill, impossible operations; a separate lint of the written G-code text alone (modes before the first move, feed and spindle before cutting, only the boring subset, M5 and M30 at the end, arcs that end on their circle, thread passes along Z only, no sideways mill rapid below Z0 lower than the last retract); its findings block like check errors and are listed under the G-code tab |
+| Checks | machine travel, chuck collision, rapids into material, boring into solid material, boring bars that don't fit or reach, cuts deeper than the flutes or the depth of cut for the material, plunging with a non-centre-cutting endmill, impossible operations, the part contract (lathe: a diameter the user stated, `job.intent`, that the finished part misses by more than its tolerance, default ±0.05 mm, plus one slice is an error, `INTENT_OFF`; a note where there is no material to measure); a separate lint of the written G-code text alone (modes before the first move, feed and spindle before cutting, only the boring subset, M5 and M30 at the end, arcs that end on their circle, thread passes along Z only, no sideways mill rapid below Z0 lower than the last retract); its findings block like check errors and are listed under the G-code tab |
 | G-code | a "boring" subset that runs the same on grblHAL, LinuxCNC and most others. This is the full list the emitter writes: G0 G1 G2 G3 (XY arcs with I J on the mill, ZX arcs with I K on the lathe), G33 Z K (thread passes, needs spindle sync), G4 P (spindle dwell), G17 (mill) / G18 (lathe), G7 / G8 (lathe X as diameter / radius), G21, G90, G94, G54, G97, S with M3, M5, M0 (tool changes), M30; words X Y Z I J K F S P. No G96/G95, cutter compensation, canned cycles or tool length offsets |
 | Preview | three.js: toolpath (feeds blue, rapids orange), the part as it is cut (fresh cuts glow and fade), timeline scrubber, tool marker |
 | Job files | Save the job as a file (`<name>.swarf.json`: machine, stock, tools, operations, drawings, notes) and open it again, here or on another computer. A file is checked like any other input before it becomes the job |
@@ -476,6 +476,15 @@ each chamfer, radius or taper as one entry from Ø to Ø, the bores, and the ove
 part-off. Hold it against the sketch. It is the material model's reading, not a measured part:
 Z to one slice (0.05 mm), and the tool's nose radius (which moves where a chamfer meets a
 diameter by a few tenths), chamfer detail finer than a slice and thread flanks are not modelled.
+
+**The part contract** (lathe, diameters for now) holds the job to what the user said. Each entry
+of `intent` in the job file, `{ "kind": "diameter", "at": -10, "value": 12, "tol": 0.02, "source":
+"pin Ø12" }`, is read off the same material model at that Z after every edit; a part that misses
+it by more than its tolerance (default ±0.05 mm) plus one slice is a check error, `INTENT_OFF`, and
+blocks the G-code like any other, with no switch to turn it down. If the stated value was read
+wrongly, correct the entry. Where there is no material at that Z, or on a mill job, it is a note
+(`INTENT_UNMEASURED`). The entries are typed in the job file for now; the assistant has no tool for
+them yet.
 
 ## Files, your tools, and the sheet for the machine
 
