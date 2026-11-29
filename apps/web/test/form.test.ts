@@ -42,3 +42,34 @@ describe('a cleared travel field', () => {
     expect(Object.keys(issuesByField(r.error!))).toEqual(['maxZ']);
   });
 });
+
+describe('the rotary in Machine settings', () => {
+  const keys = (kind: 'lathe' | 'mill', value?: Record<string, unknown>) => machineFields(kind, value).map((f) => f.key);
+
+  it('shows on the mill only, its fields once it is switched on', () => {
+    expect(keys('lathe').some((k) => k.startsWith('rotary'))).toBe(false);
+    expect(keys('mill')).toContain('rotary');
+    expect(keys('mill')).not.toContain('rotary.chuckDiameter');
+    const on = keys('mill', { ...machineValue(EXAMPLES.mill().machine), rotary: true });
+    expect(on).toEqual(expect.arrayContaining(['rotary.letter', 'rotary.chuckSide', 'rotary.positive', 'rotary.chuckDiameter', 'rotary.chuckLength']));
+  });
+
+  it('switched on, it needs a chuck size: none or 0 is refused on that field', () => {
+    const job = EXAMPLES.mill();
+    const on = { ...machineValue(job.machine), rotary: true, 'rotary.chuckLength': 40 };
+    const none = Machine.safeParse(machineFrom(on, job.machine));
+    expect(none.success).toBe(false);
+    expect(Object.keys(issuesByField(none.error!))).toEqual(['rotary.chuckDiameter']);
+    const zero = Machine.safeParse(machineFrom({ ...on, 'rotary.chuckDiameter': 0 }, job.machine));
+    expect(Object.keys(issuesByField(zero.error!))).toEqual(['rotary.chuckDiameter']);
+  });
+
+  it('typed in, it is kept with the defaults, and comes back to the form as it was', () => {
+    const job = EXAMPLES.mill();
+    const m = Machine.parse(machineFrom({ ...machineValue(job.machine), rotary: true, 'rotary.chuckDiameter': 80, 'rotary.chuckLength': 40, 'rotary.travelMin': -90, 'rotary.travelMax': 90 }, job.machine));
+    expect(m.rotary).toMatchObject({ letter: 'A', chuckSide: 'left', positive: 'top-to-back', chuckDiameter: 80, chuckLength: 40, travel: { min: -90, max: 90 } });
+    expect(Machine.parse(machineFrom(machineValue(m), m))).toEqual(m);
+    // switched off again: a 3-axis mill as before
+    expect(Machine.parse(machineFrom({ ...machineValue(m), rotary: false }, m))).toEqual(job.machine);
+  });
+});

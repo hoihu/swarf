@@ -17,6 +17,34 @@ export type Vec3 = z.infer<typeof Vec3>;
 export const MachineKind = z.enum(['lathe', 'mill']);
 export type MachineKind = z.infer<typeof MachineKind>;
 
+/**
+ * Mill: a rotary (4th axis) along X, held in a chuck. Not used by any operation yet; absent is
+ * the 3-axis mill. The chuck size has to be typed in: nothing is assumed about the hardware.
+ */
+export const Rotary = z.object({
+  /** The axis letter of the firmware build. */
+  letter: z.enum(['A', 'B', 'C']).default('A'),
+  along: z.enum(['x']).default('x'),
+  chuckSide: z.enum(['left', 'right']).default('left'),
+  /** Which way the top of the part moves for positive A (top-to-front: the angle is written negated). */
+  positive: z.enum(['top-to-back', 'top-to-front']).default('top-to-back'),
+  /** The chuck's outer diameter and its length from the jaw face away from the stock, mm. */
+  chuckDiameter: pos,
+  chuckLength: pos,
+  /** Fastest turn, °/min, and acceleration, °/s² (time estimate). */
+  maxRate: pos.default(3600),
+  accel: pos.default(720),
+  /** Endless, or a range of degrees. */
+  travel: z.union([z.literal('continuous'), z.object({ min: z.number(), max: z.number() })]).default('continuous'),
+  /** Held by the motor, or by a clamp or brake. */
+  holding: z.enum(['motor', 'clamp']).default('motor'),
+  /** positive: every index ends with a move in the positive direction (takes up backlash); direct: straight there. */
+  approach: z.enum(['positive', 'direct']).default('positive'),
+  /** A tailstock when one is fitted: its outer diameter and length, mm. */
+  tailstock: z.object({ diameter: pos, length: pos }).optional(),
+});
+export type Rotary = z.infer<typeof Rotary>;
+
 export const Machine = z.object({
   kind: MachineKind,
   name: z.string(),
@@ -44,6 +72,8 @@ export const Machine = z.object({
   junctionDeviation: pos.default(0.01),
   /** Runs of short lines that lie on a circle within this (mm) are written as G2/G3 arcs (XY on the mill, ZX on the lathe); 0 = never. */
   arcTolerance: z.number().min(0).max(0.1).default(0.005),
+  /** Mill: a rotary 4th axis (absent: 3 axes). */
+  rotary: Rotary.optional(),
 });
 export type Machine = z.infer<typeof Machine>;
 

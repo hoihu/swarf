@@ -166,11 +166,17 @@ export function toolFieldsFor(tool: Record<string, unknown>): Field[] {
 const AXES = [['min', 'x'], ['max', 'x'], ['min', 'y'], ['max', 'y'], ['min', 'z'], ['max', 'z']] as const;
 const travelKey = (end: string, axis: string) => `${end}${axis.toUpperCase()}`;
 
-/** zod issues keyed by their top-level field (the envelope's by its travel field). */
+/** A rotary field's key in the form: `rotary.letter`; travel and tailstock as two numbers each (`rotary.travelMin`). */
+const rotaryKey = (k: string, sub?: string) => `rotary.${k}${sub ? sub[0]!.toUpperCase() + sub.slice(1) : ''}`;
+
+/** zod issues keyed by their top-level field (the envelope's by its travel field, the rotary's by its own). */
 export function issuesByField(e: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
   for (const i of e.issues) {
-    const k = i.path[0] === 'envelope' ? travelKey(String(i.path[1]), String(i.path[2])) : String(i.path[0] ?? '_');
+    const [p0, p1, p2] = i.path.map(String);
+    const k = p0 === 'envelope' ? travelKey(p1!, p2!)
+      : p0 === 'rotary' && p1 ? rotaryKey(p1, p2 ?? (p1 === 'travel' ? 'min' : p1 === 'tailstock' ? 'diameter' : undefined))
+      : (p0 ?? '_');
     out[k] ??= i.message;
   }
   return out;
@@ -178,20 +184,55 @@ export function issuesByField(e: z.ZodError): Record<string, string> {
 
 const machineSchema = z.toJSONSchema(Machine, { io: 'input', unrepresentable: 'any' }) as Json;
 
-/** Machine settings, the travel envelope as six numbers (lathe: X as a diameter, no Y). */
-export function machineFields(kind: MachineKind): Field[] {
+const ROTARY_LABELS: Record<string, [string, string?]> = {
+  letter: ['Rotary axis letter'],
+  along: ['Rotary along'],
+  chuckSide: ['Rotary chuck on the'],
+  positive: ['Positive turn moves the top to the'],
+  chuckDiameter: ['Rotary chuck Ø', 'mm'],
+  chuckLength: ['Rotary chuck length (from the jaw face)', 'mm'],
+  maxRate: ['Rotary max rate', '°/min'],
+  accel: ['Rotary acceleration', '°/s²'],
+  holding: ['Rotary held by'],
+  approach: ['Index approach'],
+  travelMin: ['Rotary travel min (empty: endless)', '°'],
+  travelMax: ['Rotary travel max (empty: endless)', '°'],
+  tailstockDiameter: ['Tailstock Ø (if fitted)', 'mm'],
+  tailstockLength: ['Tailstock length', 'mm'],
+};
+const ROTARY_HELP = 'A rotary chuck on its own driver output (grblHAL with 4 axes), its axis along X. Not a roller rotary wired to the Y motor. Kept with the machine; no operation uses it yet.';
+const rotarySchema = (machineSchema.properties as Record<string, Json>).rotary!;
+const optionalNumber = (sub: string): Field => ({ key: `rotary.${sub}`, label: ROTARY_LABELS[sub]![0], unit: ROTARY_LABELS[sub]![1], kind: 'number', required: false });
+const rotaryFields: Field[] = [
+  ...fields(rotarySchema, ['travel', 'tailstock']).map((f) => {
+    const [label, unit] = ROTARY_LABELS[f.key] ?? [f.key];
+    return { ...f, key: rotaryKey(f.key), label, unit, ...(f.key === 'positive' ? { help: 'Before the first run: jog A +10°, the top must move as set here.' } : {}) };
+  }),
+  ...['travelMin', 'travelMax', 'tailstockDiameter', 'tailstockLength'].map(optionalNumber),
+];
+
+/** Machine settings, the travel envelope as six numbers (lathe: X as a diameter, no Y); the mill's rotary fields when it is switched on in `value`. */
+export function machineFields(kind: MachineKind, value?: Record<string, unknown>): Field[] {
   const latheOnly = ['xMode', 'spindleSync', 'chuckDiameter', 'chuckMaxRpm'];
   const travel = AXES.filter(([, a]) => kind === 'mill' || a !== 'y').map(([end, a]): Field => ({
     key: travelKey(end, a), label: `Travel ${a.toUpperCase()} ${end}${kind === 'lathe' && a === 'x' ? ' (Ø)' : ''}`, kind: 'number', unit: 'mm', required: true,
   }));
-  return [...fields(machineSchema, ['kind', 'envelope', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...travel];
+  const rotary: Field[] = kind === 'mill' ? [{ key: 'rotary', label: 'Rotary (4th axis)', kind: 'checkbox', required: true, help: ROTARY_HELP }, ...(value?.rotary ? rotaryFields : [])] : [];
+  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...travel, ...rotary];
 }
 
 /** The machine as the form shows it. */
 export function machineValue(m: Machine): Record<string, unknown> {
-  const { envelope, ...rest } = m;
+  const { envelope, rotary, ...rest } = m;
   const out: Record<string, unknown> = { ...rest };
   for (const [end, a] of AXES) out[travelKey(end, a)] = envelope[end][a] * (m.kind === 'lathe' && a === 'x' ? 2 : 1);
+  if (rotary) {
+    out.rotary = true;
+    for (const [k, v] of Object.entries(rotary)) {
+      if (typeof v === 'object') for (const [sub, n] of Object.entries(v)) out[rotaryKey(k, sub)] = n;
+      else if (k !== 'travel') out[rotaryKey(k)] = v;
+    }
+  }
   return out;
 }
 
@@ -207,5 +248,16 @@ export function machineFrom(value: Record<string, unknown>, was: Machine): Recor
     // a cleared field stays empty, so the parse says so
     envelope[end]![a] = was.kind === 'lathe' && a === 'x' && typeof v === 'number' ? v / 2 : v;
   }
-  return { ...rest, envelope };
+  const on = rest.rotary === true && was.kind === 'mill';
+  const r: Record<string, unknown> = {};
+  for (const k of Object.keys(rest)) {
+    if (k.startsWith('rotary.')) r[k.slice(7)] = rest[k];
+    if (k.startsWith('rotary')) delete rest[k];
+  }
+  if (!on) return { ...rest, envelope };
+  // two numbers each: none typed is endless travel / no tailstock; one typed alone is refused by the parse
+  const { travelMin: min, travelMax: max, tailstockDiameter: diameter, tailstockLength: length, ...plain } = r;
+  const travel = min !== undefined || max !== undefined ? { travel: { min, max } } : {};
+  const tailstock = diameter !== undefined || length !== undefined ? { tailstock: { diameter, length } } : {};
+  return { ...rest, envelope, rotary: { ...plain, ...travel, ...tailstock } };
 }
