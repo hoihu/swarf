@@ -28,9 +28,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   of the last `mill_face` before it in the same setup, else from the stock top.
   An imported drawing is a `Shape`: its paths, and `circles` (centre as drawn, Ø), one per
   closed path that is a circle to 0.01 mm (`importers/index.ts`), so a counterbore is two.
-  `mill_drill`, `mill_spot`, `mill_pocket_circle` and `mill_thread` take either centres or
-  `circles: { shape, diameter }`; `holesOf` (`ops/mill.ts`) resolves that to the circles of that Ø
-  (to 0.01 mm, as listed), placed like the shape's paths. The ops on one centre are generated once
+  `mill_drill`, `mill_spot`, `mill_pocket_circle` and `mill_thread` take exactly one of centres,
+  a `pattern` (bolt circle or grid) or `circles: { shape, diameter }`; `holesOf` (`ops/mill.ts`)
+  resolves a pattern to its centres in stock coordinates, and circles to those of that Ø (to
+  0.01 mm, as listed), placed like the shape's paths. The ops on one centre are generated once
   per circle, so moves and checks are those of the typed centres.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe

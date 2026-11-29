@@ -3,14 +3,18 @@ import { parseGcode } from './support/parse.ts';
 import { codes, withOps } from './support/fixtures.ts';
 import {
   EXAMPLES,
+  Job,
   MillMaterial,
+  Operation,
   analyze,
+  opLabel,
   textStrokes,
   emit,
   walk,
   type OperationInput,
 } from '../src/index.ts';
 import { cone, type Tool, type Vec3 } from '../src/schema.ts';
+import { holesOf } from '../src/ops/mill.ts';
 
 describe('shapes', () => {
   const circle = (cx: number, cy: number, r: number, n = 72): [number, number][] => Array.from({ length: n }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)]);
@@ -490,10 +494,83 @@ describe('holes named by the drawing\'s circles', () => {
     const msg = (op: OperationInput) => errors(run([op])).join();
     expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 'nope', diameter: 5.5 }, zBottom: -6 })).toMatch(/OP_INVALID: there is no shape nope \(shapes: s1\)/);
     expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 6 }, zBottom: -6 })).toMatch(/shape s1 has no circle of Ø6 \(it has 3 × Ø5\.5, 2 × Ø12\)/);
-    expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 5.5 }, points: small, zBottom: -6 })).toMatch(/not both/);
+    expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 5.5 }, points: small, zBottom: -6 })).toMatch(/only one way/);
     expect(msg({ type: 'mill_drill', tool: 3, zBottom: -6 })).toMatch(/OP_INVALID: say where/);
     expect(msg({ type: 'mill_pocket_circle', tool: 1, diameter: 12, zBottom: -3 })).toMatch(/OP_INVALID: say where/);
     // the Ø as the job state lists it, to 0.01 mm: 12.004 is one of the Ø12 holes, 12.01 none
     expect(msg({ type: 'mill_pocket_circle', tool: 1, diameter: 12, zBottom: -3, circles: { shape: 's1', diameter: 12.01 } })).toMatch(/no circle of Ø12\.01/);
+  });
+});
+
+describe('hole patterns', () => {
+  const tools = [
+    { id: 1, name: 'Endmill Ø6', type: 'endmill' as const, diameter: 6, flutes: 3, fluteLength: 18 },
+    { id: 3, name: 'Drill Ø5', type: 'drill' as const, diameter: 5 },
+    { id: 4, name: 'Chamfer mill Ø8 90°', type: 'chamfer' as const, diameter: 8, flutes: 2, angle: 90 },
+    { id: 5, name: 'Thread mill Ø5', type: 'threadmill' as const, diameter: 5, flutes: 3, fluteLength: 14 },
+  ];
+  const job = (ops: OperationInput[]) => withOps('mill', ops, { tools });
+  const run = (ops: OperationInput[]) => analyze(job(ops));
+  const moves = (a: ReturnType<typeof analyze>) => a.program.segments.flatMap((s) => s.moves);
+  const errors = (a: ReturnType<typeof analyze>) => a.diagnostics.filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`);
+  /** The centres a drilling with this pattern goes to, the pattern parsed as a job's would be. */
+  const at = (pattern: object) => holesOf(job([]), Operation.parse({ type: 'mill_drill', tool: 3, pattern, zBottom: -6 }) as Parameters<typeof holesOf>[1]);
+  const bolt = (startAngle?: number) => ({ kind: 'circle' as const, cx: 10, cy: 20, diameter: 40, count: 6, ...(startAngle === undefined ? {} : { startAngle }) });
+  // 6 × on Ø40 about (10, 20): r 20, every 60° from the start angle; 20·sin 60° = 17.320508075688772
+  const at0 = [[30, 20], [20, 37.320508075688772], [0, 37.320508075688772], [-10, 20], [0, 2.679491924311228], [20, 2.679491924311228]];
+  // from 30°: 20·cos 30° = 17.320508075688772, 20·sin 30° = 10
+  const at30 = [[27.320508075688772, 30], [10, 40], [-7.320508075688772, 30], [-7.320508075688772, 10], [10, 0], [27.320508075688772, 10]];
+
+  it('puts a bolt circle\'s holes where they are by hand', () => {
+    for (const [pattern, want] of [[bolt(), at0], [bolt(0), at0], [bolt(30), at30]] as const) {
+      const got = at(pattern);
+      expect(got).toHaveLength(6);
+      got.forEach((p, i) => {
+        expect(p.x).toBeCloseTo(want[i]![0]!, 9);
+        expect(p.y).toBeCloseTo(want[i]![1]!, 9);
+      });
+    }
+  });
+
+  it('cuts exactly what the same centres typed by hand would', () => {
+    // a bolt circle well on the 100 × 80 block
+    const p = { kind: 'circle' as const, cx: 50, cy: 40, diameter: 40, count: 6, startAngle: 30 };
+    const pts = Array.from({ length: 6 }, (_, i) => ({ x: 50 + 20 * Math.cos(((30 + 60 * i) * Math.PI) / 180), y: 40 + 20 * Math.sin(((30 + 60 * i) * Math.PI) / 180) }));
+    const pocket = { type: 'mill_pocket_circle', tool: 1, diameter: 8, zBottom: -3 } as const;
+    const thread = { type: 'mill_thread', tool: 5, diameter: 8, pitch: 1.25, zBottom: -3 } as const;
+    for (const [named, byHand] of [
+      [[{ type: 'mill_drill', tool: 3, pattern: p, zBottom: -6, peck: 2 }], [{ type: 'mill_drill', tool: 3, points: pts, zBottom: -6, peck: 2 }]],
+      [[{ type: 'mill_spot', tool: 4, pattern: p, diameter: 6 }], [{ type: 'mill_spot', tool: 4, points: pts, diameter: 6 }]],
+      [[{ ...pocket, pattern: p }, { ...thread, pattern: p }], [...pts.map((q) => ({ ...pocket, cx: q.x, cy: q.y })), ...pts.map((q) => ({ ...thread, cx: q.x, cy: q.y }))]],
+    ] as OperationInput[][][]) {
+      const a = run(named!);
+      expect(errors(a)).toEqual([]);
+      expect(moves(a)).toEqual(moves(run(byHand!)));
+    }
+  });
+
+  it('says what is wrong with a pattern, without crashing', () => {
+    const op = (pattern: object, more: object = {}) => ({ type: 'mill_drill', tool: 3, zBottom: -6, pattern: { ...bolt(), ...pattern }, ...more }) as OperationInput;
+    const invalid = (o: OperationInput) => Job.safeParse({ ...EXAMPLES.mill(), tools, operations: [o] }).error?.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join();
+    expect(invalid(op({ count: 0 }))).toMatch(/operations\.0\.pattern\.count: .*>=1/);
+    expect(invalid(op({ count: 2.5 }))).toMatch(/operations\.0\.pattern\.count: .*expected int/);
+    expect(invalid(op({ diameter: 0 }))).toMatch(/operations\.0\.pattern\.diameter: .*>0/);
+    expect(invalid(op({ diameter: -40 }))).toMatch(/operations\.0\.pattern\.diameter/);
+    const msg = (o: OperationInput) => errors(run([o])).join();
+    expect(msg(op({}, { points: [{ x: 1, y: 1 }] }))).toMatch(/OP_INVALID: .*only one/);
+    expect(msg(op({}, { circles: { shape: 's1', diameter: 5 } }))).toMatch(/OP_INVALID: .*only one/);
+    expect(msg({ type: 'mill_pocket_circle', tool: 1, diameter: 8, zBottom: -3, cx: 50, cy: 40, pattern: bolt() })).toMatch(/OP_INVALID: .*only one/);
+  });
+
+  it('lays a grid out row by row, a row when ny is 1', () => {
+    expect(at({ kind: 'grid', x: 10, y: 5, nx: 3, ny: 2, dx: 15, dy: 20 })).toEqual([{ x: 10, y: 5 }, { x: 25, y: 5 }, { x: 40, y: 5 }, { x: 10, y: 25 }, { x: 25, y: 25 }, { x: 40, y: 25 }]);
+    expect(at({ kind: 'grid', x: 10, y: 5, nx: 3, ny: 1, dx: -4 })).toEqual([{ x: 10, y: 5 }, { x: 6, y: 5 }, { x: 2, y: 5 }]);
+    expect(opLabel(job([{ type: 'mill_spot', tool: 4, diameter: 6, pattern: { kind: 'grid', x: 10, y: 5, nx: 3, ny: 2, dx: 15, dy: 20 } }]).operations[0]!)).toBe('Spot 3 × 2 grid Ø6');
+  });
+
+  it('is named by count and pitch circle', () => {
+    const [drill, pocket] = job([{ type: 'mill_drill', tool: 3, pattern: bolt(), zBottom: -6 }, { type: 'mill_pocket_circle', tool: 1, diameter: 8, zBottom: -3, pattern: bolt() }]).operations;
+    expect(opLabel(drill!)).toBe('Drill 6 × on Ø40 to Z-6');
+    expect(opLabel(pocket!)).toBe('Circular pocket Ø8, 6 × on Ø40 to Z-3');
   });
 });

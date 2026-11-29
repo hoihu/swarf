@@ -974,6 +974,91 @@
           "diameter"
          ]
         },
+        "pattern": {
+         "description": "Instead of typed centres: a bolt circle (count holes evenly on the pitch circle) or a grid (nx × ny holes, dx dy apart; ny 1 for a row); the operation is done at each",
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "circle"
+            },
+            "cx": {
+             "type": "number"
+            },
+            "cy": {
+             "type": "number"
+            },
+            "diameter": {
+             "type": "number",
+             "exclusiveMinimum": 0,
+             "description": "Pitch circle Ø"
+            },
+            "count": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "startAngle": {
+             "default": 0,
+             "description": "Degrees from +X, counter-clockwise, of the first hole",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "cx",
+            "cy",
+            "diameter",
+            "count"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "grid"
+            },
+            "x": {
+             "type": "number",
+             "description": "First hole"
+            },
+            "y": {
+             "type": "number"
+            },
+            "nx": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "ny": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "dx": {
+             "default": 0,
+             "description": "Pitch in X",
+             "type": "number"
+            },
+            "dy": {
+             "default": 0,
+             "description": "Pitch in Y",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "x",
+            "y",
+            "nx",
+            "ny"
+           ]
+          }
+         ]
+        },
         "diameter": {
          "type": "number",
          "exclusiveMinimum": 0
@@ -1487,6 +1572,91 @@
           "diameter"
          ]
         },
+        "pattern": {
+         "description": "Instead of typed centres: a bolt circle (count holes evenly on the pitch circle) or a grid (nx × ny holes, dx dy apart; ny 1 for a row); the operation is done at each",
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "circle"
+            },
+            "cx": {
+             "type": "number"
+            },
+            "cy": {
+             "type": "number"
+            },
+            "diameter": {
+             "type": "number",
+             "exclusiveMinimum": 0,
+             "description": "Pitch circle Ø"
+            },
+            "count": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "startAngle": {
+             "default": 0,
+             "description": "Degrees from +X, counter-clockwise, of the first hole",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "cx",
+            "cy",
+            "diameter",
+            "count"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "grid"
+            },
+            "x": {
+             "type": "number",
+             "description": "First hole"
+            },
+            "y": {
+             "type": "number"
+            },
+            "nx": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "ny": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "dx": {
+             "default": 0,
+             "description": "Pitch in X",
+             "type": "number"
+            },
+            "dy": {
+             "default": 0,
+             "description": "Pitch in Y",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "x",
+            "y",
+            "nx",
+            "ny"
+           ]
+          }
+         ]
+        },
         "zBottom": {
          "type": "number"
         },
@@ -1683,6 +1853,91 @@
          "required": [
           "shape",
           "diameter"
+         ]
+        },
+        "pattern": {
+         "description": "Instead of typed centres: a bolt circle (count holes evenly on the pitch circle) or a grid (nx × ny holes, dx dy apart; ny 1 for a row); the operation is done at each",
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "circle"
+            },
+            "cx": {
+             "type": "number"
+            },
+            "cy": {
+             "type": "number"
+            },
+            "diameter": {
+             "type": "number",
+             "exclusiveMinimum": 0,
+             "description": "Pitch circle Ø"
+            },
+            "count": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "startAngle": {
+             "default": 0,
+             "description": "Degrees from +X, counter-clockwise, of the first hole",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "cx",
+            "cy",
+            "diameter",
+            "count"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "grid"
+            },
+            "x": {
+             "type": "number",
+             "description": "First hole"
+            },
+            "y": {
+             "type": "number"
+            },
+            "nx": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "ny": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "dx": {
+             "default": 0,
+             "description": "Pitch in X",
+             "type": "number"
+            },
+            "dy": {
+             "default": 0,
+             "description": "Pitch in Y",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "x",
+            "y",
+            "nx",
+            "ny"
+           ]
+          }
          ]
         },
         "diameter": {
@@ -1940,6 +2195,91 @@
          "required": [
           "shape",
           "diameter"
+         ]
+        },
+        "pattern": {
+         "description": "Instead of typed centres: a bolt circle (count holes evenly on the pitch circle) or a grid (nx × ny holes, dx dy apart; ny 1 for a row); the operation is done at each",
+         "oneOf": [
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "circle"
+            },
+            "cx": {
+             "type": "number"
+            },
+            "cy": {
+             "type": "number"
+            },
+            "diameter": {
+             "type": "number",
+             "exclusiveMinimum": 0,
+             "description": "Pitch circle Ø"
+            },
+            "count": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "startAngle": {
+             "default": 0,
+             "description": "Degrees from +X, counter-clockwise, of the first hole",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "cx",
+            "cy",
+            "diameter",
+            "count"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "const": "grid"
+            },
+            "x": {
+             "type": "number",
+             "description": "First hole"
+            },
+            "y": {
+             "type": "number"
+            },
+            "nx": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "ny": {
+             "type": "integer",
+             "minimum": 1,
+             "maximum": 9007199254740991
+            },
+            "dx": {
+             "default": 0,
+             "description": "Pitch in X",
+             "type": "number"
+            },
+            "dy": {
+             "default": 0,
+             "description": "Pitch in Y",
+             "type": "number"
+            }
+           },
+           "required": [
+            "kind",
+            "x",
+            "y",
+            "nx",
+            "ny"
+           ]
+          }
          ]
         },
         "diameter": {

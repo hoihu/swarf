@@ -51,9 +51,10 @@ export function retract(from: Vec3, home: Vec3): Move[] {
   return out;
 }
 
-type CircleRef = { circles?: { shape: string; diameter: number } | undefined };
-const atCircles = (o: CircleRef) => (o.circles ? ` at the Ø${o.circles.diameter} circles of ${o.circles.shape}` : '');
-const holeCount = (o: CircleRef & { points?: unknown[] | undefined }) => (o.circles ? `the Ø${o.circles.diameter} holes of ${o.circles.shape}` : `${o.points?.length ?? 0} hole(s)`);
+type CircleRef = { circles?: { shape: string; diameter: number } | undefined; pattern?: Extract<Operation, { type: 'mill_drill' }>['pattern'] };
+const patternLabel = (p: NonNullable<CircleRef['pattern']>) => (p.kind === 'circle' ? `${p.count} × on Ø${p.diameter}` : `${p.nx} × ${p.ny} grid`);
+const atCircles = (o: CircleRef) => (o.pattern ? `, ${patternLabel(o.pattern)}` : o.circles ? ` at the Ø${o.circles.diameter} circles of ${o.circles.shape}` : '');
+const holeCount = (o: CircleRef & { points?: unknown[] | undefined }) => (o.pattern ? patternLabel(o.pattern) : o.circles ? `the Ø${o.circles.diameter} holes of ${o.circles.shape}` : `${o.points?.length ?? 0} hole(s)`);
 
 export function opLabel(op: Operation): string {
   if (op.label) return op.label;
