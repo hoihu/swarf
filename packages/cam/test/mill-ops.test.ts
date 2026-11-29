@@ -442,3 +442,58 @@ describe('the height map', () => {
     }
   });
 });
+
+describe('holes named by the drawing\'s circles', () => {
+  const tools = [
+    { id: 1, name: 'Endmill Ø6', type: 'endmill' as const, diameter: 6, flutes: 3, fluteLength: 18 },
+    { id: 3, name: 'Drill Ø5.5', type: 'drill' as const, diameter: 5.5 },
+    { id: 4, name: 'Chamfer mill Ø8 90°', type: 'chamfer' as const, diameter: 8, flutes: 2, angle: 90 },
+    { id: 5, name: 'Thread mill Ø5', type: 'threadmill' as const, diameter: 5, flutes: 3, fluteLength: 14 },
+  ];
+  // three Ø5.5 and two Ø12 circles (one of them twice, as a counterbore would be: Ø12 over Ø5.5),
+  // drawn at the drawing's origin, placed at X20 Y10
+  const plate = { id: 's1', name: 'plate.dxf', at: { x: 20, y: 10 }, paths: [{ closed: true, pts: [[0, 0], [40, 0], [40, 30], [0, 30]] as [number, number][] }],
+    circles: [{ x: 5, y: 5, d: 5.5 }, { x: 10, y: 15, d: 12 }, { x: 35, y: 5, d: 5.5 }, { x: 30, y: 15, d: 12.004 }, { x: 35, y: 25, d: 5.5 }] };
+  const run = (ops: OperationInput[]) => analyze(withOps('mill', ops, { tools, shapes: [plate] }));
+  const moves = (a: ReturnType<typeof analyze>) => a.program.segments.flatMap((s) => s.moves);
+  const errors = (a: ReturnType<typeof analyze>) => a.diagnostics.filter((d) => d.severity === 'error').map((d) => `${d.code}: ${d.message}`);
+  const small = [{ x: 25, y: 15 }, { x: 55, y: 15 }, { x: 55, y: 35 }];
+  const big = [{ x: 30, y: 25 }, { x: 50, y: 25 }];
+
+  it('drills and spots exactly where typed centres would, only the named Ø', () => {
+    for (const [named, typed] of [
+      [{ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 5.5 }, zBottom: -6, peck: 2 }, { type: 'mill_drill', tool: 3, points: small, zBottom: -6, peck: 2 }],
+      [{ type: 'mill_spot', tool: 4, circles: { shape: 's1', diameter: 5.5 }, diameter: 6 }, { type: 'mill_spot', tool: 4, points: small, diameter: 6 }],
+    ] as OperationInput[][]) {
+      const a = run([named!]);
+      expect(errors(a)).toEqual([]);
+      expect(moves(a)).toEqual(moves(run([typed!])));
+    }
+  });
+
+  it('pockets and thread-mills each circle of the Ø as one operation per centre would', () => {
+    const pocket = { type: 'mill_pocket_circle', tool: 1, diameter: 12, zBottom: -3 } as const;
+    const thread = { type: 'mill_thread', tool: 5, diameter: 12, pitch: 1.75, zBottom: -5 } as const;
+    for (const op of [pocket, thread]) {
+      const a = run([{ ...op, circles: { shape: 's1', diameter: 12 } }]);
+      const typed = run(big.map((p) => ({ ...op, cx: p.x, cy: p.y })));
+      expect(a.program.segments).toHaveLength(1);
+      expect(moves(a)).toEqual(moves(typed));
+    }
+    // the checks see the centres as typed ones: with only the first hole opened, the thread mill goes into solid metal at the second
+    const ref = { circles: { shape: 's1', diameter: 12 } };
+    expect(errors(run([{ ...pocket, ...ref, zBottom: -6 }, { ...thread, ...ref }]))).toEqual([]);
+    expect(errors(run([{ ...pocket, cx: 30, cy: 25, zBottom: -6 }, { ...thread, ...ref }]))).toEqual([expect.stringMatching(/^THREAD_NO_HOLE: .* at X50\.00 Y25\.00/)]);
+  });
+
+  it('says what is wrong with the reference', () => {
+    const msg = (op: OperationInput) => errors(run([op])).join();
+    expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 'nope', diameter: 5.5 }, zBottom: -6 })).toMatch(/OP_INVALID: there is no shape nope \(shapes: s1\)/);
+    expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 6 }, zBottom: -6 })).toMatch(/shape s1 has no circle of Ø6 \(it has 3 × Ø5\.5, 2 × Ø12\)/);
+    expect(msg({ type: 'mill_drill', tool: 3, circles: { shape: 's1', diameter: 5.5 }, points: small, zBottom: -6 })).toMatch(/not both/);
+    expect(msg({ type: 'mill_drill', tool: 3, zBottom: -6 })).toMatch(/OP_INVALID: say where/);
+    expect(msg({ type: 'mill_pocket_circle', tool: 1, diameter: 12, zBottom: -3 })).toMatch(/OP_INVALID: say where/);
+    // the Ø as the job state lists it, to 0.01 mm: 12.004 is one of the Ø12 holes, 12.01 none
+    expect(msg({ type: 'mill_pocket_circle', tool: 1, diameter: 12, zBottom: -3, circles: { shape: 's1', diameter: 12.01 } })).toMatch(/no circle of Ø12\.01/);
+  });
+});
