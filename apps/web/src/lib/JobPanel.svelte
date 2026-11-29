@@ -8,7 +8,7 @@
   import SetupBar from './SetupBar.svelte';
   import { ui } from './ui.svelte.ts';
   import { download as saveAs, fileName, files, programName } from './files.svelte.ts';
-  import { hasErrors, inLibrary, reviewJob, toolOf, toolSummary } from '@swarf/cam';
+  import { LatheMaterial, hasErrors, inLibrary, measureLathe, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
 
   type Tab = 'ops' | 'stock' | 'tools' | 'gcode';
   let tab = $state<Tab>('ops');
@@ -19,6 +19,9 @@
   const jobLevel = $derived(diags.filter((d) => !d.opId));
 
   const look = $derived(reviewJob(job, store.analysis));
+  const measure = $derived(store.analysis.material instanceof LatheMaterial && job.operations.length ? measureLathe(store.analysis.material) : null);
+  const z2 = (z: number) => `Z${z.toFixed(2)}`;
+  const stepLine = (s: LatheStep) => (s.kind === 'cylinder' ? `Ø${s.d.toFixed(2)}` : `Ø${s.d.toFixed(2)} → Ø${s.dEnd.toFixed(2)} (chamfer, radius or taper)`) + ` ${z2(s.zFrom)} → ${z2(s.zTo)}, ${s.length.toFixed(2)} long`;
 
   // another job (File menu, the assistant): half-typed values belong to the old one
   $effect(() => {
@@ -276,6 +279,17 @@
             {#each look as f, i (i)}
               <li>{#if f.opId}<button class="link" onclick={() => (store.selected = f.opId ?? null)}>{f.opId}</button> {/if}{f.message}</li>
             {/each}
+          </ul>
+        </details>
+      {/if}
+      {#if measure}
+        <details class="add look">
+          <summary>What it will measure</summary>
+          <p class="muted small">{measure.note}</p>
+          <ul>
+            <li>Length {measure.length.toFixed(2)} ({z2(measure.faceZ)} → {z2(measure.backZ)}{measure.partedOff ? ', parted off' : ', to the chuck: nothing parts it off'})</li>
+            {#each measure.outside as s, i (i)}<li>{stepLine(s)}</li>{/each}
+            {#each measure.bore as s, i (i)}<li>Bore {stepLine(s)}</li>{/each}
           </ul>
         </details>
       {/if}
