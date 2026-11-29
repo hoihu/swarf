@@ -24,6 +24,10 @@ export interface Analysis {
   material: LatheMaterial | MillMaterial | null;
   seconds: number;
   moves: number;
+  /** Which program of a job with a measured finish (generate's `part`; 1 for any other job). */
+  part: 1 | 2;
+  /** A job with a measured finish: the operation, and the Ø it should measure after program 1. */
+  measure?: { opId: string; expected: number };
 }
 
 const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p.z.toFixed(2)}` : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)}`);
@@ -33,15 +37,18 @@ const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p
  * `walls`: note where the cutter leaves walls in the material, for drawing it (MillMaterial.ex/ey); the checks do not need it.
  * `aligned`: the program as it will be emitted for the block as measured (align.ts); the clamps and
  * the travel are checked on it as well, the material on the block as drawn.
+ * `part`: 2 for program 2 of a measured finish, which starts from what program 1 leaves.
  */
-export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned } = {}): { material: LatheMaterial | MillMaterial | null; diagnostics: Diagnostic[] } {
+export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned; part?: 1 | 2 } = {}): { material: LatheMaterial | MillMaterial | null; diagnostics: Diagnostic[] } {
   const docOf = (tool: Tool) => cuttingData(tool, job.workMaterial).doc;
   const diagnostics: Diagnostic[] = [];
   const lathe = program.kind === 'lathe';
   /** Operations that take a small bite over the depth of the flutes (adaptive clearing). */
   const lightOps = new Set(withIds(job.operations).filter((o) => 'strategy' in o && o.strategy === 'adaptive').map((o) => o.id!));
   // (a later setup of a part starts from what the ones before left: carry.ts)
-  const material = job.stock.kind === 'bar' ? new LatheMaterial(job.stock) : new MillMaterial(job.stock, undefined, carried(job));
+  // and program 2 of a measured finish from what program 1 left
+  const after1 = o.part === 2 ? analyze(job, 1).material : null;
+  const material = job.stock.kind === 'bar' ? (after1 instanceof LatheMaterial ? after1.copy() : new LatheMaterial(job.stock)) : new MillMaterial(job.stock, undefined, carried(job));
   if ((lathe && !(material instanceof LatheMaterial)) || (!lathe && !(material instanceof MillMaterial))) return { material: null, diagnostics };
   if (material instanceof MillMaterial) material.noteWalls = !!o.walls;
 
@@ -194,30 +201,33 @@ const recent = new Map<string, Analysis>();
 // (NaN and Infinity would both write as null)
 const jobKey = (job: Job) => JSON.stringify(job, (_, v) => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : v));
 
-/** Generate + simulate: everything the UI and the agent need to judge a job. */
-export function analyze(job: Job): Analysis {
-  const key = jobKey(job);
+/** Generate + simulate: everything the UI and the agent need to judge a job (`part`: see generate). */
+export function analyze(job: Job, part: 1 | 2 = 1): Analysis {
+  const key = `${part}:${jobKey(job)}`;
   const hit = recent.get(key);
   recent.delete(key);
-  const a = hit ?? work(job);
+  const a = hit ?? work(job, part);
   recent.set(key, a);
   if (recent.size > 4) recent.delete(recent.keys().next().value!);
   return a;
 }
 
-function work(job: Job): Analysis {
-  const gen = generate(job);
+function work(job: Job, part: 1 | 2): Analysis {
+  const gen = generate(job, part);
   const aligned = alignPieces(job, gen.program);
-  const sim = simulate(job, gen.program, Infinity, { aligned });
+  const sim = simulate(job, gen.program, Infinity, { aligned, part });
   let moves = 0;
   for (const s of gen.program.segments) moves += s.moves.length;
   return {
     program: gen.program,
     aligned,
-    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...intentChecks(job, sim)],
+    // (program 1 of a measured finish does not make the finished part: the contract is program 2's)
+    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...(gen.measure && part === 1 ? [] : intentChecks(job, sim))],
     material: sim.material,
     seconds: plannedSeconds(gen.program, job.machine),
     moves,
+    part,
+    ...(gen.measure && { measure: gen.measure }),
   };
 }
 
@@ -231,11 +241,12 @@ export const hasErrors = (d: { severity: string }[]) => errorsOf(d).length > 0;
  * the tool comes to `seg` from the home position, not from where the segment before ended, so
  * that way is put into the program (the segment before now ends at home) and checked like any
  * other. Emit the result (its `aligned`) with `fromSegment: seg`. `firstMove`: the index of `seg`'s first move.
+ * `part`: the program's part (see generate).
  */
-export function resumeFrom(job: Job, program: Program, seg: number): { program: Program; aligned: Aligned; diagnostics: Diagnostic[]; firstMove: number; added: number } {
+export function resumeFrom(job: Job, program: Program, seg: number, part: 1 | 2 = 1): { program: Program; aligned: Aligned; diagnostics: Diagnostic[]; firstMove: number; added: number } {
   if (seg <= 0 || seg >= program.segments.length) {
     const aligned = alignPieces(job, program);
-    return { program, aligned, diagnostics: simulate(job, program, Infinity, { aligned }).diagnostics, firstMove: 0, added: 0 };
+    return { program, aligned, diagnostics: simulate(job, program, Infinity, { aligned, part }).diagnostics, firstMove: 0, added: 0 };
   }
   const before = program.segments[seg - 1]!;
   let end = program.home;
@@ -253,6 +264,6 @@ export function resumeFrom(job: Job, program: Program, seg: number): { program: 
   for (let i = 0; i < seg; i++) firstMove += segments[i]!.moves.length;
   // what matters is what will be run: the way from home into the segment, and everything after
   const aligned = alignPieces(job, joined);
-  const diagnostics = simulate(job, joined, Infinity, { aligned }).diagnostics.filter((d) => d.move === undefined || d.move >= firstMove - way.length);
+  const diagnostics = simulate(job, joined, Infinity, { aligned, part }).diagnostics.filter((d) => d.move === undefined || d.move >= firstMove - way.length);
   return { program: joined, aligned, diagnostics, firstMove, added: way.length };
 }

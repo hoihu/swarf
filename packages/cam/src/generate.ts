@@ -16,7 +16,12 @@ import { OP_MACHINE, OP_TOOLS, cone, toolOf, type Job, type Operation, type Tool
 export interface Generated {
   program: Program;
   diagnostics: Diagnostic[];
+  /** A job with a measured finish: the operation, and the Ø it should measure after program 1. */
+  measure?: { opId: string; expected: number };
 }
+
+/** How far (± mm on the diameter) a reading may say the tool is off before it is an error. */
+const MEASURE_BOUND = 0.3;
 
 /** Ids for operations that have none ("op1", "op2", …, never reusing one). */
 export function withIds(ops: Operation[]): Operation[] {
@@ -127,7 +132,12 @@ function millSpeedDiameter(op: Operation, tool: Tool): number {
   return d;
 }
 
-export function generate(job: Job): Generated {
+/**
+ * `part`: a job with a lathe_turn finished by measuring is two programs, split at that turn:
+ * 1 everything up to its semi-finish pass, 2 its finish pass (corrected by the reading) and the
+ * rest. A job without one is all program 1.
+ */
+export function generate(job: Job, part: 1 | 2 = 1): Generated {
   const diagnostics: Diagnostic[] = [];
   const kind = job.machine.kind;
   const stockOk = kind === 'lathe' ? job.stock.kind === 'bar' : job.stock.kind === 'block';
@@ -137,12 +147,30 @@ export function generate(job: Job): Generated {
     return { program, diagnostics };
   }
 
+  const ops = withIds(job.operations);
+  const k = ops.findIndex((o) => o.type === 'lathe_turn' && o.finishBy === 'measured');
+  const sneak = ops[k] as Extract<Operation, { type: 'lathe_turn' }> | undefined;
+  const measure = sneak && { opId: sneak.id!, expected: Math.round((sneak.diameter + 2 * sneak.finish) * 1e4) / 1e4 };
+  let dx = 0;
+  if (!sneak && part === 2) {
+    diagnostics.push({ severity: 'error', code: 'MEASURE_NONE', message: 'This job has no measured finish, so it has no program 2.' });
+    return { program, diagnostics };
+  }
+  if (measure && part === 2) {
+    const refuse = (code: string, message: string) => diagnostics.push({ severity: 'error', code, message, opId: measure.opId });
+    if (sneak.measured === undefined) refuse('MEASURE_PENDING', `Run program 1, then measure the turned diameter (it should be Ø${measure.expected}) and type in the reading: program 2 is made from it.`);
+    else if (Math.abs((dx = sneak.measured - measure.expected)) > MEASURE_BOUND + 1e-9)
+      refuse('MEASURE_OUT_OF_RANGE', `The reading Ø${sneak.measured} is ${dx.toFixed(3)} mm off the Ø${measure.expected} program 1 should leave, more than ±${MEASURE_BOUND} mm: measure again, or check the tool and its offsets.`);
+  }
+
   let at = program.home;
   // the job is one setup: a face earlier in it sets the top the operations after it start from
   let faced: number | undefined;
-  for (const raw of withIds(job.operations)) {
+  for (const [i, raw] of ops.entries()) {
     const opId = raw.id!;
     const err = (code: string, message: string) => diagnostics.push({ severity: 'error', code, message, opId });
+    if (sneak && i > k && raw.type === 'lathe_turn' && raw.finishBy === 'measured') err('OP_INVALID', `one measured finish per job: ${opLabel(sneak)} is measured already.`);
+    if (sneak && (part === 1 ? i > k : i < k)) continue;
     // a thread named by its standard gets the table's diameter and pitch where none was typed
     const thread = raw.type === 'lathe_thread' ? fillThread(raw) : undefined;
     if (thread?.contradicts) diagnostics.push({ severity: 'note', code: 'THREAD_NOT_STANDARD', message: thread.contradicts, opId });
@@ -183,10 +211,11 @@ export function generate(job: Job): Generated {
       at = program.home;
     }
     try {
-      const ctx = { job, tool, cut, from: at, c: job.machine.clearance, faced };
+      const ctx = { job, tool, cut, from: at, c: job.machine.clearance, faced, measure: i === k ? { part, dx } : undefined };
       let moves = kind === 'lathe' ? generateLathe(op as never, ctx) : generateMill(op as never, ctx);
       if (job.machine.arcTolerance > 0) moves = fitArcs(moves, at, job.machine.arcTolerance, 2000, kind === 'lathe' ? 'zx' : 'xy');
-      const seg: Segment = { opId, label: opLabel(op), tool: tool.id, rpm: cut.rpm, moves };
+      const label = i !== k ? opLabel(op) : part === 1 ? `${opLabel(op)}, to Ø${measure!.expected} for measuring` : `${opLabel(op)}, finish${dx ? ` (Ø ${dx > 0 ? '−' : '+'}${Math.abs(dx).toFixed(3)} as measured)` : ''}`;
+      const seg: Segment = { opId, label, tool: tool.id, rpm: cut.rpm, moves };
       program.segments.push(seg);
       if (moves.length) at = moves.at(-1)!.to;
       if (op.type === 'mill_face') faced = op.z;
@@ -197,5 +226,5 @@ export function generate(job: Job): Generated {
   }
   // and home at the end
   program.segments.at(-1)?.moves.push(...retract(at, program.home));
-  return { program, diagnostics };
+  return { program, diagnostics, ...(measure && { measure }) };
 }

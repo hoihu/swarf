@@ -67,6 +67,15 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by
   more than `tol` (default 0.05) plus one slice, `INTENT_UNMEASURED` (a note) where the model
   cannot tell. Run in `analyze` with the other checks.
+- **Measured finish** (`generate(job, part)`, `analyze(job, part)`): a `lathe_turn` with
+  `finishBy: 'measured'` makes the job two programs, split at that turn. Part 1 (the default, and
+  all of any other job) is the operations up to it, the turn only roughed (its last pass leaves
+  the allowance; `Analysis.measure` says the Ø expected). Part 2 is the turn's finish pass, at
+  r − (measured − expected)/2, and every operation after it; `simulate` (with `part: 2`) starts
+  it from a copy of part 1's final `LatheMaterial`, and `resumeFrom` and `runnable` follow
+  `Analysis.part`. `MEASURE_PENDING` (no reading) and `MEASURE_OUT_OF_RANGE` (more than ±0.3 mm on
+  the Ø) are errors of part 2; the contract is checked on part 2 only. No stop in the Program IR,
+  no new G-code words.
 - **The gate** (`cam/src/pipeline.ts`): `runnable(job, analysis, { fromSegment? })` emits the
   program (or the rest of it from a segment, see `resumeFrom`) and answers `{ ok: true, text,
   lineOfMove }` or `{ ok: false, errors }`: the check errors plus the lint's findings, each an

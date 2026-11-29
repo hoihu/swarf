@@ -68,8 +68,10 @@ export function generateLathe(op: LatheOp, ctx: OpContext): Move[] {
       const doc = op.doc ?? ctx.cut.doc;
       const zs = op.zStart + ctx.c;
       const roughTo = r + op.finish;
+      // finished by measuring: program 1 roughs (its last pass the semi-finish), program 2 finishes
+      const m = op.finishBy === 'measured' ? ctx.measure : undefined;
       let prev = fromR;
-      if (roughTo < fromR - 1e-9) {
+      if (roughTo < fromR - 1e-9 && m?.part !== 2) {
         for (const rp of levels(fromR, roughTo, doc)) {
           out.push(rapid(safe.x, zs), rapid(rp, zs));
           out.push(f(rp, op.zEnd));
@@ -78,9 +80,15 @@ export function generateLathe(op: LatheOp, ctx: OpContext): Move[] {
           prev = rp;
         }
       }
-      // finishing pass: along the diameter, then up the shoulder
-      out.push(rapid(safe.x, zs), rapid(r, zs));
-      out.push(f(r, op.zEnd));
+      if (m?.part === 1) {
+        if (prev === fromR) throw new CamError(`nothing to rough before measuring: the material is Ø${fromR * 2}, the allowance leaves Ø${roughTo * 2}`);
+        retract(zs);
+        return out;
+      }
+      // finishing pass: along the diameter (less what the reading says this tool cuts large), then up the shoulder
+      const rf = r - (m?.dx ?? 0) / 2;
+      out.push(rapid(safe.x, zs), rapid(rf, zs));
+      out.push(f(rf, op.zEnd));
       out.push(f(Math.max(prev, fromR), op.zEnd));
       out.push(f(fromR + 0.5, op.zEnd + 0.5));
       retract(op.zEnd + 0.5);

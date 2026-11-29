@@ -29,7 +29,7 @@ export interface Refused {
 export function runnable(job: Job, analysis: Analysis, o: { fromSegment?: number } = {}): Runnable | Refused {
   const seg = o.fromSegment ?? 0;
   if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program, { aligned: analysis.aligned }), job.machine.kind);
-  const rest = resumeFrom(job, analysis.program, seg);
+  const rest = resumeFrom(job, analysis.program, seg, analysis.part);
   // what the generator and the alignment say about operations still to run, and the simulation of the rest
   const done = new Set(analysis.program.segments.slice(0, seg).map((s) => s.opId));
   const found = [...analysis.diagnostics.filter((d) => d.move === undefined && !(d.opId && done.has(d.opId))), ...rest.diagnostics];

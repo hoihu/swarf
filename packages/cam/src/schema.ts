@@ -160,6 +160,8 @@ const LatheTurn = z.object({
   fromDiameter: pos.optional().describe('Diameter of the material now (default: stock diameter)'),
   doc: pos.optional().describe('Radial depth per roughing pass (default: tool maxDoc)'),
   finish: z.number().min(0).default(0.2).describe('Radial allowance left for one finishing pass'),
+  finishBy: z.literal('measured').optional().describe("measured: cut as two programs. Program 1 ends after roughing to the allowance; the user measures; program 2 takes the finish pass corrected by the reading, then the rest of the job"),
+  measured: pos.optional().describe('finishBy measured: the Ø the user measured after program 1. Only the user types this in'),
 });
 
 const LatheChamfer = z.object({
