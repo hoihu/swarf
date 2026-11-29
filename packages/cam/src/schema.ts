@@ -293,6 +293,14 @@ const MillPocketRect = z.object({
 });
 
 const circles = z.object({ shape: z.string(), diameter: pos }).optional().describe('Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each');
+const count = z.number().int().min(1);
+const pattern = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('circle'), cx: mm, cy: mm, diameter: pos.describe('Pitch circle Ø'), count, startAngle: mm.default(0).describe('Degrees from +X, counter-clockwise, of the first hole') }),
+    z.object({ kind: z.literal('grid'), x: mm.describe('First hole'), y: mm, nx: count, ny: count, dx: mm.default(0).describe('Pitch in X'), dy: mm.default(0).describe('Pitch in Y') }),
+  ])
+  .optional()
+  .describe('Instead of typed centres: a bolt circle (count holes evenly on the pitch circle) or a grid (nx × ny holes, dx dy apart; ny 1 for a row); the operation is done at each');
 
 const MillPocketCircle = z.object({
   type: z.literal('mill_pocket_circle'),
@@ -300,6 +308,7 @@ const MillPocketCircle = z.object({
   cx: mm.optional(),
   cy: mm.optional(),
   circles,
+  pattern,
   diameter: pos,
   ...depthFields,
   stepover: z.number().gt(0).max(1).default(0.45),
@@ -382,6 +391,7 @@ const MillDrill = z.object({
   ...common,
   points: holes.optional(),
   circles,
+  pattern,
   zBottom: mm,
   zTop: mm.optional(),
   peck: pos.optional(),
@@ -407,6 +417,7 @@ const MillSpot = z.object({
   ...common,
   points: holes.optional(),
   circles,
+  pattern,
   diameter: pos.describe('How wide the spot is at the surface. A little more than the hole to be drilled leaves it with a chamfer'),
   zTop: mm.optional(),
 });
@@ -449,6 +460,7 @@ const MillThread = z.object({
   cx: mm.optional(),
   cy: mm.optional(),
   circles,
+  pattern,
   diameter: pos.describe('Nominal thread diameter (M8: 8)'),
   pitch: pos,
   zBottom: mm.describe('Where the thread ends (negative)'),

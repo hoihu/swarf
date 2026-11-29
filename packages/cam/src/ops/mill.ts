@@ -28,15 +28,29 @@ function shapeById(job: Job, id: string): Shape {
 /** A point as drawn, on the stock: where the shape is placed. */
 const placed = (sh: Shape, x: number, y: number): Pt => [x + sh.at.x, y + sh.at.y];
 
+type Pattern = Extract<Operation, { type: 'mill_drill' }>['pattern'];
+
+/** A pattern's centres: a bolt circle from startAngle counter-clockwise, or a grid row by row. */
+function patternHoles(p: NonNullable<Pattern>): { x: number; y: number }[] {
+  if (p.kind === 'circle') {
+    return Array.from({ length: p.count }, (_, i) => {
+      const a = ((p.startAngle + (360 * i) / p.count) * Math.PI) / 180;
+      return { x: p.cx + (p.diameter / 2) * Math.cos(a), y: p.cy + (p.diameter / 2) * Math.sin(a) };
+    });
+  }
+  return Array.from({ length: p.nx * p.ny }, (_, i) => ({ x: p.x + (i % p.nx) * p.dx, y: p.y + Math.floor(i / p.nx) * p.dy }));
+}
+
 /**
- * Where an operation's holes are on the stock: its typed centres, or the circles of a drawing
- * with the named Ø, matched to 0.01 mm the way the job state lists them (circleGroups).
+ * Where an operation's holes are on the stock: its typed centres, a pattern, or the circles of a
+ * drawing with the named Ø, matched to 0.01 mm the way the job state lists them (circleGroups).
  */
-export function holesOf(job: Job, op: { points?: { x: number; y: number }[] | undefined; cx?: number | undefined; cy?: number | undefined; circles?: { shape: string; diameter: number } | undefined }): { x: number; y: number }[] {
+export function holesOf(job: Job, op: { points?: { x: number; y: number }[] | undefined; cx?: number | undefined; cy?: number | undefined; circles?: { shape: string; diameter: number } | undefined; pattern?: Pattern }): { x: number; y: number }[] {
   const typed = op.points ?? (op.cx !== undefined && op.cy !== undefined ? [{ x: op.cx, y: op.cy }] : undefined);
-  if (typed && op.circles) throw new CamError('give the centres or circles from a drawing, not both');
+  if ([typed, op.circles, op.pattern].filter(Boolean).length > 1) throw new CamError('say where in only one way: the centres, a pattern, or circles from a drawing');
   if (typed) return typed;
-  if (!op.circles) throw new CamError('say where: the centres, or circles { shape, diameter } from an imported drawing');
+  if (op.pattern) return patternHoles(op.pattern);
+  if (!op.circles) throw new CamError('say where: the centres, a pattern, or circles { shape, diameter } from an imported drawing');
   const { shape, diameter } = op.circles;
   const sh = shapeById(job, shape);
   const all = sh.circles ?? [];
@@ -51,9 +65,9 @@ export function holesOf(job: Job, op: { points?: { x: number; y: number }[] | un
 export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   const { job, tool, cut } = ctx;
   // one centre at a time: the same moves as one operation per centre
-  if ((given.type === 'mill_pocket_circle' || given.type === 'mill_thread') && (given.circles || given.cx === undefined || given.cy === undefined)) {
+  if ((given.type === 'mill_pocket_circle' || given.type === 'mill_thread') && (given.circles || given.pattern || given.cx === undefined || given.cy === undefined)) {
     const all: Move[] = [];
-    for (const p of holesOf(job, given)) all.push(...generateMill({ ...given, circles: undefined, cx: p.x, cy: p.y }, { ...ctx, from: all.at(-1)?.to ?? ctx.from }));
+    for (const p of holesOf(job, given)) all.push(...generateMill({ ...given, circles: undefined, pattern: undefined, cx: p.x, cy: p.y }, { ...ctx, from: all.at(-1)?.to ?? ctx.from }));
     return all;
   }
   const op = given as Centred<MillOp>;
