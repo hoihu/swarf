@@ -622,15 +622,19 @@
           "internal"
          ]
         },
+        "standard": {
+         "description": "ISO metric thread by name: \"M8\" (coarse) or \"M8x1\" (fine); fills diameter and pitch",
+         "type": "string"
+        },
         "diameter": {
+         "description": "Nominal (major) diameter of the thread, e.g. 10 for M10 (or give standard); external: turned to it first, internal: bored to the minor diameter first",
          "type": "number",
-         "exclusiveMinimum": 0,
-         "description": "Nominal (major) diameter of the thread, e.g. 10 for M10; external: turned to it first, internal: bored to the minor diameter first"
+         "exclusiveMinimum": 0
         },
         "pitch": {
+         "description": "Pitch, mm: crest to crest (or give standard); with several starts the lead is pitch × starts",
          "type": "number",
-         "exclusiveMinimum": 0,
-         "description": "Pitch, mm (e.g. 1.5 for M10): crest to crest; with several starts the lead is pitch × starts"
+         "exclusiveMinimum": 0
         },
         "starts": {
          "default": 1,
@@ -679,8 +683,6 @@
        "required": [
         "type",
         "tool",
-        "diameter",
-        "pitch",
         "zEnd"
        ]
       },

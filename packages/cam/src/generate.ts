@@ -10,6 +10,7 @@ import { generateLathe, latheSpeedDiameter } from './ops/lathe.ts';
 import { generateMill } from './ops/mill.ts';
 import { latheSafe, millSafeZ } from './ops/context.ts';
 import { CamError, v, type Move, type Program, type Segment } from './program.ts';
+import { fillThread } from './standards.ts';
 import { OP_MACHINE, OP_TOOLS, cone, toolOf, type Job, type Operation, type Tool, type Vec3 } from './schema.ts';
 
 export interface Generated {
@@ -74,8 +75,12 @@ export function opLabel(op: Operation): string {
       return `Groove Ø${op.diameter} × ${op.width} at Z${op.z}`;
     case 'lathe_partoff':
       return `Part off at Z${op.z}`;
-    case 'lathe_thread':
-      return `${op.side === 'internal' ? 'Internal thread' : 'Thread'} M${op.diameter}×${op.starts > 1 ? `Ph${op.pitch * op.starts}P${op.pitch}, ${op.starts} starts` : op.pitch} to Z${op.zEnd}`;
+    case 'lathe_thread': {
+      const t = fillThread(op).op;
+      const starts = t.starts > 1 ? `, ${t.starts} starts` : '';
+      const size = op.standard ? `${op.standard} (pitch ${t.pitch}${starts})` : `M${t.diameter}×${t.starts > 1 ? `Ph${t.pitch * t.starts}P${t.pitch}${starts}` : t.pitch}`;
+      return `${op.side === 'internal' ? 'Internal thread' : 'Thread'} ${size} to Z${op.zEnd}`;
+    }
     case 'lathe_bore':
       return `Bore Ø${op.diameter} to Z${op.zEnd}`;
     case 'lathe_drill':
@@ -135,9 +140,13 @@ export function generate(job: Job): Generated {
   let at = program.home;
   // the job is one setup: a face earlier in it sets the top the operations after it start from
   let faced: number | undefined;
-  for (const op of withIds(job.operations)) {
-    const opId = op.id!;
+  for (const raw of withIds(job.operations)) {
+    const opId = raw.id!;
     const err = (code: string, message: string) => diagnostics.push({ severity: 'error', code, message, opId });
+    // a thread named by its standard gets the table's diameter and pitch where none was typed
+    const thread = raw.type === 'lathe_thread' ? fillThread(raw) : undefined;
+    if (thread?.contradicts) diagnostics.push({ severity: 'note', code: 'THREAD_NOT_STANDARD', message: thread.contradicts, opId });
+    const op = thread?.op ?? raw;
     if (OP_MACHINE[op.type] !== kind) {
       err('OP_MACHINE', `${op.type} is a ${OP_MACHINE[op.type]} operation; this job is for a ${kind}.`);
       continue;
@@ -153,13 +162,13 @@ export function generate(job: Job): Generated {
     }
     const speedD = kind === 'lathe' ? latheSpeedDiameter(op as never, job, tool.diameter) : millSpeedDiameter(op, tool);
     const cut = cutting(tool, job.machine, speedD, { rpm: op.rpm, feed: op.feed }, job.workMaterial);
-    if (op.type === 'lathe_thread') {
+    if (thread) {
       if (!job.machine.spindleSync) {
         err('THREAD_SYNC', 'Threading needs spindle-synchronised moves (G33): grblHAL in lathe mode with an index + pulse encoder. If your controller has that, turn on "spindle sync" in the machine settings.');
         continue;
       }
       // the carriage must keep up: lead × rpm within the machine's feed, with margin
-      const lead = op.pitch * op.starts;
+      const lead = thread.op.pitch * thread.op.starts;
       const most = Math.floor((job.machine.maxFeed * 0.8) / lead);
       if (cut.rpm > most) {
         cut.notes.push(`spindle ${cut.rpm} rpm lowered to ${most} rpm so Z can follow the ${lead} mm lead`);

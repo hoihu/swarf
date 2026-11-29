@@ -33,6 +33,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   resolves a pattern to its centres in stock coordinates, and circles to those of that Ø (to
   0.01 mm, as listed), placed like the shape's paths. The ops on one centre are generated once
   per circle, so moves and checks are those of the typed centres.
+  A `lathe_thread` may name an ISO metric `standard` (`M8` coarse, `M8x1` fine, `standards.ts`);
+  `generate` fills the diameter and pitch not typed (the depth follows the pitch), so moves and
+  checks are those of the typed values. A typed value wins; one that contradicts the name is a
+  `THREAD_NOT_STANDARD` note. A name not in the table fails validation.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).

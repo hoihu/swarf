@@ -11,7 +11,9 @@ import { latheSafe, type OpContext } from './context.ts';
 import { buildProfile, tipPath, zAtRadius, type P2 } from './profile.ts';
 import { profileFromDrawing } from '../importers/lathe.ts';
 
-type LatheOp = Extract<Operation, { type: `lathe_${string}` }>;
+type Thread = Extract<Operation, { type: 'lathe_thread' }>;
+/** Lathe operations as generate passes them in: a thread with its standard filled in. */
+type LatheOp = Exclude<Extract<Operation, { type: `lathe_${string}` }>, Thread> | (Thread & { diameter: number; pitch: number });
 
 const rapid = (x: number, z: number): Move => ({ type: 'rapid', to: v(x, 0, z) });
 const v3 = (x: number, z: number) => v(x, 0, z);
