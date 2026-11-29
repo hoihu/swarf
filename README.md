@@ -344,7 +344,7 @@ whole flow without hardware and is how it is tested.
 | Tool library | your own cutters, entered once: "Keep in the library" on a tool, "Add to the job" in any later job (lathe tools keep their stored offset in the tool post). Kept in this browser; saved and read as a file to move it |
 | Setup sheet | one printable page per job: stock, where the zero is, what holds the work, the tools in the order the program asks for them and how far each must reach, every operation with rpm, feed, depth and time, a drawing with the zero and the cuts |
 | Pictures | a photo of a part or a hand sketch with dimensions, attached to a chat message: the assistant reads the written dimensions and proposes stock and operations |
-| Review | "Worth a look": what a machinist would stop at before running (order, slender tools and parts, holding, thin floors), computed with numbers; Review asks the assistant to weigh it |
+| Review | "Worth a look": what a machinist would stop at before running (order, slender tools and parts, holding, thin floors), computed with numbers; Review asks the assistant to weigh it. On the lathe, "What it will measure": the diameters, bores and lengths read from the material model (to ±0.05 mm, nose radius and thread flanks not modelled) |
 | Camera checks | the cutter in the spindle after a change (diameter against the tool the job wants, tip against the zero), the bar in the chuck (diameter, stick-out, raw face against the job's stock) |
 | Chatter | the microphone tells a ring between the teeth's own tones from a clean cut, and offers the spindle speeds in step with it as spindle override |
 | Setups | a part in several clampings: the block turned (flipped, a face up), each setup with its own zero, operations, clamps and sheet page; points carried over a turn |
@@ -469,6 +469,13 @@ what a machinist would stop at before pressing start, computed from the job with
 it for this part, add what a list cannot see, and say what it would change first and why. It
 changes nothing unless you then ask it to. With no model connected, Review shows the list as it
 is. The list is rules of thumb: a part can be fine with a flag and bad without one.
+
+**What it will measure** (lathe, under the operations) reads the part as the simulated cuts leave
+it, from the face towards the chuck: each diameter with the Zs it runs between and its length,
+each chamfer, radius or taper as one entry from Ø to Ø, the bores, and the overall length to the
+part-off. Hold it against the sketch. It is the material model's reading, not a measured part:
+Z to one slice (0.05 mm), and the tool's nose radius (which moves where a chamfer meets a
+diameter by a few tenths), chamfer detail finer than a slice and thread flanks are not modelled.
 
 ## Files, your tools, and the sheet for the machine
 

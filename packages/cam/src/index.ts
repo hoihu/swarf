@@ -7,6 +7,7 @@ export { analyze, simulate, errorsOf, hasErrors, resumeFrom, type Analysis } fro
 export { lintGcode } from './lint-gcode.ts';
 export { runnable, type Runnable, type Refused } from './pipeline.ts';
 export { LatheMaterial, MillMaterial, samplePath } from './sim.ts';
+export { measureLathe, type LatheStep } from './measure.ts';
 export { emit, fixed, roundTo, type Emitted } from './emit.ts';
 export { MILL, MILL_TOOLS, EXAMPLES, emptyJob } from './presets.ts';
 export { plannedSeconds } from './planner.ts';

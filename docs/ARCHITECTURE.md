@@ -57,6 +57,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   **Run program**. Checks, the lint and the review (`cam/src/review.ts`, severity `note`) all
   report the one `Diagnostic` (`cam/src/diagnostic.ts`: severity, code, message, optional opId,
   move, line).
+- **What it will measure** (`cam/src/measure.ts`): `measureLathe(material)` is a pure read of
+  the final `LatheMaterial`: from the front face to the part-off (or the chuck face), runs of
+  slices of one Ø (at least 5 slices) are diameters, everything between them one blend (chamfer,
+  radius, taper); bores the same. It carries its resolution (one slice) and a note of what the
+  model leaves out. Shown under the operations; the mill readout is to follow.
 - **The gate** (`cam/src/pipeline.ts`): `runnable(job, analysis, { fromSegment? })` emits the
   program (or the rest of it from a segment, see `resumeFrom`) and answers `{ ok: true, text,
   lineOfMove }` or `{ ok: false, errors }`: the check errors plus the lint's findings, each an
