@@ -13,6 +13,7 @@ import { opLabel, withIds } from './generate.ts';
 import { MATERIALS } from './materials.ts';
 import { holesOf } from './ops/mill.ts';
 import { segmentStats } from './planner.ts';
+import { fillThread } from './standards.ts';
 import { toolOf, type Job } from './schema.ts';
 import { LatheMaterial } from './sim.ts';
 
@@ -130,8 +131,9 @@ export function reviewJob(job: Job, analysis: Analysis): Diagnostic[] {
       if (out > 3 * st.diameter) add('PARTOFF_FAR', `${label(o.id!)} parts off ${fixed(out, 1)} mm from the jaws on a Ø${st.diameter} bar (${fixed(out / st.diameter, 1)} diameters out): parting wants to be close to the chuck. Less stick-out, or expect chatter and a blade that digs in.`, o.id);
     }
     // an external thread that ends at no groove
-    for (const o of ops) {
-      if (o.type !== 'lathe_thread' || o.side !== 'external') continue;
+    for (const raw of ops) {
+      if (raw.type !== 'lathe_thread' || raw.side !== 'external') continue;
+      const o = fillThread(raw).op;
       const relief = ops.some((g) => g.type === 'lathe_groove' && g.z >= o.zEnd - 0.01 - g.width && g.z - g.width <= o.zEnd + 0.5 && g.diameter <= o.diameter - 1.2 * o.pitch);
       const shoulder = ops.some((t) => (t.type === 'lathe_turn' && Math.abs(t.zEnd - o.zEnd) < o.pitch * 2 && t.diameter <= o.diameter + 0.01) || t.type === 'lathe_profile');
       if (!relief) add('THREAD_NO_RELIEF', `${label(o.id!)} ends at ${zf(o.zEnd)} without a relief groove: there is no pull-out, so the tool stops in the thread and leaves a ring there${shoulder ? '; against a shoulder a nut will not run up to it' : ''}. A groove as deep as the thread, 1.5 pitches wide, is the usual answer.`, o.id);

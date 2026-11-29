@@ -330,7 +330,7 @@ whole flow without hardware and is how it is tested.
 
 | | |
 |---|---|
-| Lathe | face, turn a diameter (roughing + finishing pass, shoulder), profile (a whole outline with steps, tapers, chamfers and radii: roughing, semi-finish and a nose-radius-compensated finish), 45° chamfer, groove, boring, external and internal threads, single or multi-start (G33 passes, flank or radial infeed, spring passes), part off, drill on centre with pecking |
+| Lathe | face, turn a diameter (roughing + finishing pass, shoulder), profile (a whole outline with steps, tapers, chamfers and radii: roughing, semi-finish and a nose-radius-compensated finish), 45° chamfer, groove, boring, external and internal threads, single or multi-start, named as ISO metric coarse or fine (`standard: 'M8'`, `'M8x1'`) or by pitch (G33 passes, flank or radial infeed, spring passes), part off, drill on centre with pecking |
 | Mill (2.5D) | face, rectangular and circular pocket, rectangular contour inside/outside with holding tabs, a finishing pass on the walls at full depth (`finish`) and climb or conventional (`direction`) for pockets and contours, drill holes with pecking, at typed centres or a `pattern` (a bolt circle: count on a pitch-circle Ø from a start angle; or a grid, a row when ny is 1), as are spotting, circular pockets and thread milling; after a face the operations start from the faced top unless given their own `zTop`; and any imported outline: cut it out (holes included, with tabs), run inside it, follow its lines (engraving), or pocket it around islands; slots (the tool's width, or wider with round ends); spotting, chamfering along an edge (a drawing, a rectangle, a circle) and engraving text in a built-in single-line font, all with a pointed cutter (tool type `chamfer`: chamfer mill, V-bit, spot drill); thread milling, internal and external, right- and left-hand (tool type `threadmill`). No tapping cycle |
 | Drawings | DXF (lines, arcs, circles, polylines with bulges, ellipses, splines, blocks; units from the file) and SVG (paths, shapes, transforms, mm sizes). Mill: placed on the stock and shown in the preview; its circles (CIRCLE entities, and closed paths of arcs that are circles to 0.01 mm) are kept with centre and Ø and listed by size, "8 × Ø5.5, 2 × Ø8", in the job state and the Job panel; drilling, spotting, circular pockets and thread milling can name them (`circles: { shape, diameter }`, the Ø as listed) instead of typed centres, and are done at each. Lathe: a side view of the part (full outline or the half above the axis) becomes a profile |
 | G-code size | runs of short lines on a circle (or helix) are written as G2/G3 arcs within 5 µm: XY on the mill, ZX (G18) on the lathe, where I stays a radius in diameter mode as grblHAL reads it |
@@ -354,7 +354,10 @@ whole flow without hardware and is how it is tested.
 Threading needs grblHAL in lathe mode with an index + pulse encoder ($32=2, $38, PID tuned), and
 "Spindle sync" switched on under Setup → Machine settings. Passes start far enough out for Z to
 reach speed, since grblHAL does not correct the sync while accelerating. There is no pull-out at
-the end of a pass: end at a groove, or the thread runs out on the shank.
+the end of a pass: end at a groove, or the thread runs out on the shank. A thread named by its
+standard takes the diameter and pitch from the ISO 261/262 table (`cam/src/standards.ts`; ISO metric
+only); a typed pitch or diameter wins, and where it contradicts the name the checks note
+`THREAD_NOT_STANDARD`.
 
 Not yet: profiles from DXF for the mill. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { MaterialId } from './materials.ts';
+import { metricThread } from './standards.ts';
 
 const mm = z.number().finite();
 const pos = z.number().finite().positive();
@@ -227,8 +228,9 @@ const LatheThread = z.object({
   type: z.literal('lathe_thread'),
   ...common,
   side: z.enum(['external', 'internal']).default('external').describe('internal: in a bore already at the minor diameter'),
-  diameter: pos.describe('Nominal (major) diameter of the thread, e.g. 10 for M10; external: turned to it first, internal: bored to the minor diameter first'),
-  pitch: pos.describe('Pitch, mm (e.g. 1.5 for M10): crest to crest; with several starts the lead is pitch × starts'),
+  standard: z.string().optional().describe('ISO metric thread by name: "M8" (coarse) or "M8x1" (fine); fills diameter and pitch'),
+  diameter: pos.optional().describe('Nominal (major) diameter of the thread, e.g. 10 for M10 (or give standard); external: turned to it first, internal: bored to the minor diameter first'),
+  pitch: pos.optional().describe('Pitch, mm: crest to crest (or give standard); with several starts the lead is pitch × starts'),
   starts: z.number().int().min(1).max(8).default(1).describe('Number of starts (multi-start thread: lead = pitch × starts, each start one pitch further along)'),
   zEnd: mm.describe('Z where the thread ends (towards the chuck); leave room, there is no pull-out'),
   zStart: mm.default(0).describe('Z where the thread starts (usually the face)'),
@@ -236,6 +238,9 @@ const LatheThread = z.object({
   firstCut: pos.default(0.25).describe('Radial depth of the first pass; later passes get shallower (constant chip area)'),
   springPasses: z.number().int().min(0).max(5).default(1).describe('Extra passes at full depth'),
   infeed: z.enum(['flank', 'radial']).default('flank').describe('flank: along the 29.5° flank like a compound slide; radial: straight in'),
+}).superRefine((o, ctx) => {
+  if (o.standard !== undefined && !metricThread(o.standard)) ctx.addIssue({ code: 'custom', path: ['standard'], message: `${o.standard} is not an ISO metric coarse or fine thread (like M8 or M8x1); give diameter and pitch instead` });
+  else if (o.standard === undefined && (o.diameter === undefined || o.pitch === undefined)) ctx.addIssue({ code: 'custom', message: 'a thread needs a standard (like M8) or a diameter and a pitch' });
 });
 
 const LatheDrill = z.object({
