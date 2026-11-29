@@ -957,6 +957,23 @@
         "cy": {
          "type": "number"
         },
+        "circles": {
+         "description": "Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each",
+         "type": "object",
+         "properties": {
+          "shape": {
+           "type": "string"
+          },
+          "diameter": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "shape",
+          "diameter"
+         ]
+        },
         "diameter": {
          "type": "number",
          "exclusiveMinimum": 0
@@ -1032,8 +1049,6 @@
        "required": [
         "type",
         "tool",
-        "cx",
-        "cy",
         "diameter",
         "zBottom"
        ]
@@ -1455,6 +1470,23 @@
           ]
          }
         },
+        "circles": {
+         "description": "Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each",
+         "type": "object",
+         "properties": {
+          "shape": {
+           "type": "string"
+          },
+          "diameter": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "shape",
+          "diameter"
+         ]
+        },
         "zBottom": {
          "type": "number"
         },
@@ -1469,7 +1501,6 @@
        "required": [
         "type",
         "tool",
-        "points",
         "zBottom"
        ]
       },
@@ -1637,6 +1668,23 @@
           ]
          }
         },
+        "circles": {
+         "description": "Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each",
+         "type": "object",
+         "properties": {
+          "shape": {
+           "type": "string"
+          },
+          "diameter": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "shape",
+          "diameter"
+         ]
+        },
         "diameter": {
          "type": "number",
          "exclusiveMinimum": 0,
@@ -1649,7 +1697,6 @@
        "required": [
         "type",
         "tool",
-        "points",
         "diameter"
        ]
       },
@@ -1878,6 +1925,23 @@
         "cy": {
          "type": "number"
         },
+        "circles": {
+         "description": "Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each",
+         "type": "object",
+         "properties": {
+          "shape": {
+           "type": "string"
+          },
+          "diameter": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "shape",
+          "diameter"
+         ]
+        },
         "diameter": {
          "type": "number",
          "exclusiveMinimum": 0,
@@ -1922,8 +1986,6 @@
        "required": [
         "type",
         "tool",
-        "cx",
-        "cy",
         "diameter",
         "pitch",
         "zBottom"

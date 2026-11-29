@@ -51,6 +51,10 @@ export function retract(from: Vec3, home: Vec3): Move[] {
   return out;
 }
 
+type CircleRef = { circles?: { shape: string; diameter: number } | undefined };
+const atCircles = (o: CircleRef) => (o.circles ? ` at the Ø${o.circles.diameter} circles of ${o.circles.shape}` : '');
+const holeCount = (o: CircleRef & { points?: unknown[] | undefined }) => (o.circles ? `the Ø${o.circles.diameter} holes of ${o.circles.shape}` : `${o.points?.length ?? 0} hole(s)`);
+
 export function opLabel(op: Operation): string {
   if (op.label) return op.label;
   switch (op.type) {
@@ -80,7 +84,7 @@ export function opLabel(op: Operation): string {
     case 'mill_pocket_rect':
       return `Pocket ${op.w}×${op.h} to Z${op.zBottom}`;
     case 'mill_pocket_circle':
-      return `Circular pocket Ø${op.diameter} to Z${op.zBottom}`;
+      return `Circular pocket Ø${op.diameter}${atCircles(op)} to Z${op.zBottom}`;
     case 'mill_contour_rect':
       return `Contour ${op.side} ${op.w}×${op.h} to Z${op.zBottom}`;
     case 'mill_contour':
@@ -88,17 +92,17 @@ export function opLabel(op: Operation): string {
     case 'mill_pocket':
       return `Pocket ${op.shape} to Z${op.zBottom}`;
     case 'mill_drill':
-      return `Drill ${op.points.length} hole(s) to Z${op.zBottom}`;
+      return `Drill ${holeCount(op)} to Z${op.zBottom}`;
     case 'mill_slot':
       return `Slot ${op.width ?? 'tool'} wide, X${op.x0} Y${op.y0} to X${op.x1} Y${op.y1}, to Z${op.zBottom}`;
     case 'mill_spot':
-      return `Spot ${op.points.length} hole(s) Ø${op.diameter}`;
+      return `Spot ${holeCount(op)} Ø${op.diameter}`;
     case 'mill_chamfer':
       return `Chamfer ${op.size} mm, ${op.side === 'inside' ? 'inside ' : ''}${op.shape ?? (op.diameter !== undefined ? `Ø${op.diameter}` : `${op.w}×${op.h}`)}`;
     case 'mill_engrave':
       return `Engrave "${op.text.length > 24 ? `${op.text.slice(0, 23)}…` : op.text}"`;
     case 'mill_thread':
-      return `Thread mill ${op.side === 'external' ? 'external ' : ''}M${op.diameter}×${op.pitch}${op.hand === 'left' ? ' LH' : ''} to Z${op.zBottom}`;
+      return `Thread mill ${op.side === 'external' ? 'external ' : ''}M${op.diameter}×${op.pitch}${op.hand === 'left' ? ' LH' : ''}${atCircles(op)} to Z${op.zBottom}`;
   }
 }
 

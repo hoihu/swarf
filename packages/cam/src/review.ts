@@ -11,6 +11,7 @@ import { fixed } from './emit.ts';
 import { cuttingData, rpmFor } from './feeds.ts';
 import { opLabel, withIds } from './generate.ts';
 import { MATERIALS } from './materials.ts';
+import { holesOf } from './ops/mill.ts';
 import { segmentStats } from './planner.ts';
 import { toolOf, type Job } from './schema.ts';
 import { LatheMaterial } from './sim.ts';
@@ -64,7 +65,14 @@ export function reviewJob(job: Job, analysis: Analysis): Diagnostic[] {
     // spotting after the hole is drilled
     ops.forEach((o, i) => {
       if (o.type !== 'mill_spot') return;
-      const before = ops.slice(0, i).find((d) => d.type === 'mill_drill' && d.points.some((q) => o.points.some((s) => Math.hypot(s.x - q.x, s.y - q.y) < 0.5)));
+      const holes = (h: Parameters<typeof holesOf>[1]) => {
+        try {
+          return holesOf(job, h);
+        } catch {
+          return []; // generate reports it
+        }
+      };
+      const before = ops.slice(0, i).find((d) => d.type === 'mill_drill' && holes(d).some((q) => holes(o).some((s) => Math.hypot(s.x - q.x, s.y - q.y) < 0.5)));
       if (before) add('ORDER_SPOT', `${label(o.id!)} spots holes that ${before.id} has already drilled: the spot is there to start the drill, so it goes first.`, o.id);
     });
     // a chamfer before the wall beside it is cut

@@ -140,7 +140,7 @@ const variants = ((opSchema.oneOf ?? opSchema.anyOf) as Json[]) ?? [];
 
 export function opFields(type: OpType): Field[] {
   const v = variants.find((x) => ((x.properties as Record<string, Json>).type as Json).const === type);
-  return v ? fields(v, ['type', 'id']) : [];
+  return v ? fields(v, ['type', 'id', 'circles']) : []; // circles: set by the assistant, kept as it is
 }
 
 const toolFields: Field[] = fields(z.toJSONSchema(Tool, { io: 'input', unrepresentable: 'any' }) as Json, ['offset']);

@@ -7,16 +7,56 @@
  * centre-cutting endmill).
  */
 import { CamError, levels, v, type Move } from '../program.ts';
-import { ISO_THREAD_DEPTH, cone, type Operation, type Shape } from '../schema.ts';
+import { ISO_THREAD_DEPTH, cone, type Job, type Operation, type Shape } from '../schema.ts';
+import { circleGroups } from '../importers/index.ts';
 import { circle, dedupe, offsetRegion, orient, type Loop, type Pt } from '../geom2d.ts';
 import { millSafeZ, type OpContext } from './context.ts';
 import { adaptivePlans, clearWay } from './adaptive.ts';
 import { textStrokes } from '../font.ts';
 
 type MillOp = Extract<Operation, { type: `mill_${string}` }>;
+/** The operations on one centre, with it given (generateMill resolves it first). */
+type Centred<T> = T extends { type: 'mill_pocket_circle' | 'mill_thread' } ? T & { cx: number; cy: number } : T;
 
-export function generateMill(op: MillOp, ctx: OpContext): Move[] {
+/** A shape by id, or an error naming what there is. */
+function shapeById(job: Job, id: string): Shape {
+  const sh = job.shapes.find((x: Shape) => x.id === id);
+  if (!sh) throw new CamError(`there is no shape ${id}${job.shapes.length ? ` (shapes: ${job.shapes.map((x: Shape) => x.id).join(', ')})` : '; import a DXF or SVG first'}`);
+  return sh;
+}
+
+/** A point as drawn, on the stock: where the shape is placed. */
+const placed = (sh: Shape, x: number, y: number): Pt => [x + sh.at.x, y + sh.at.y];
+
+/**
+ * Where an operation's holes are on the stock: its typed centres, or the circles of a drawing
+ * with the named Ø, matched to 0.01 mm the way the job state lists them (circleGroups).
+ */
+export function holesOf(job: Job, op: { points?: { x: number; y: number }[] | undefined; cx?: number | undefined; cy?: number | undefined; circles?: { shape: string; diameter: number } | undefined }): { x: number; y: number }[] {
+  const typed = op.points ?? (op.cx !== undefined && op.cy !== undefined ? [{ x: op.cx, y: op.cy }] : undefined);
+  if (typed && op.circles) throw new CamError('give the centres or circles from a drawing, not both');
+  if (typed) return typed;
+  if (!op.circles) throw new CamError('say where: the centres, or circles { shape, diameter } from an imported drawing');
+  const { shape, diameter } = op.circles;
+  const sh = shapeById(job, shape);
+  const all = sh.circles ?? [];
+  const hit = all.filter((c) => Math.round(c.d * 100) === Math.round(diameter * 100));
+  if (!hit.length) throw new CamError(`shape ${shape} has no circle of Ø${diameter}${all.length ? ` (it has ${circleGroups(all)})` : ''}`);
+  return hit.map((c) => {
+    const [x, y] = placed(sh, c.x, c.y);
+    return { x, y };
+  });
+}
+
+export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   const { job, tool, cut } = ctx;
+  // one centre at a time: the same moves as one operation per centre
+  if ((given.type === 'mill_pocket_circle' || given.type === 'mill_thread') && (given.circles || given.cx === undefined || given.cy === undefined)) {
+    const all: Move[] = [];
+    for (const p of holesOf(job, given)) all.push(...generateMill({ ...given, circles: undefined, cx: p.x, cy: p.y }, { ...ctx, from: all.at(-1)?.to ?? ctx.from }));
+    return all;
+  }
+  const op = given as Centred<MillOp>;
   if (job.stock.kind !== 'block') throw new CamError('mill operation needs block stock');
   const stock = job.stock;
   const safeZ = millSafeZ(job);
@@ -155,9 +195,8 @@ export function generateMill(op: MillOp, ctx: OpContext): Move[] {
 
   /** A shape's paths on the stock (closed loops and open paths), or an error naming what is missing. */
   const shapeOf = (id: string): { closed: Loop[]; open: Pt[][] } => {
-    const sh = job.shapes.find((x: Shape) => x.id === id);
-    if (!sh) throw new CamError(`there is no shape ${id}${job.shapes.length ? ` (shapes: ${job.shapes.map((x: Shape) => x.id).join(', ')})` : '; import a DXF or SVG first'}`);
-    const moved = sh.paths.map((p) => ({ closed: p.closed, pts: dedupe(p.pts.map(([x, y]) => [x + sh.at.x, y + sh.at.y] as Pt), p.closed) }));
+    const sh = shapeById(job, id);
+    const moved = sh.paths.map((p) => ({ closed: p.closed, pts: dedupe(p.pts.map(([x, y]) => placed(sh, x, y)), p.closed) }));
     return { closed: moved.filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts), open: moved.filter((p) => !p.closed || p.pts.length < 3).map((p) => p.pts) };
   };
 
@@ -566,7 +605,7 @@ export function generateMill(op: MillOp, ctx: OpContext): Move[] {
       const zTop = zTopOf(op);
       if (op.diameter > d + 1e-9) throw new CamError(`a Ø${op.diameter} spot is wider than the Ø${d} tool`);
       const depth = Math.max(0, (op.diameter / 2 - tipR) / tanHalf);
-      for (const p of op.points) {
+      for (const p of holesOf(job, op)) {
         rapid(p.x, p.y, safeZ);
         rapid(p.x, p.y, zTop + 1);
         feed(p.x, p.y, zTop - depth, cut.plunge);
@@ -703,7 +742,7 @@ export function generateMill(op: MillOp, ctx: OpContext): Move[] {
       const zTop = zTopOf(op);
       checkDepth(zTop, op.zBottom);
       const zIn = zTop + 1;
-      for (const p of op.points) {
+      for (const p of holesOf(job, op)) {
         rapid(p.x, p.y, safeZ);
         rapid(p.x, p.y, zIn);
         const peck = op.peck ?? zIn - op.zBottom;

@@ -292,11 +292,14 @@ const MillPocketRect = z.object({
   ...adaptive,
 });
 
+const circles = z.object({ shape: z.string(), diameter: pos }).optional().describe('Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each');
+
 const MillPocketCircle = z.object({
   type: z.literal('mill_pocket_circle'),
   ...common,
-  cx: mm,
-  cy: mm,
+  cx: mm.optional(),
+  cy: mm.optional(),
+  circles,
   diameter: pos,
   ...depthFields,
   stepover: z.number().gt(0).max(1).default(0.45),
@@ -377,7 +380,8 @@ const holes = z.array(z.object({ x: mm, y: mm })).min(1);
 const MillDrill = z.object({
   type: z.literal('mill_drill'),
   ...common,
-  points: holes,
+  points: holes.optional(),
+  circles,
   zBottom: mm,
   zTop: mm.optional(),
   peck: pos.optional(),
@@ -401,7 +405,8 @@ const MillSlot = z.object({
 const MillSpot = z.object({
   type: z.literal('mill_spot'),
   ...common,
-  points: holes,
+  points: holes.optional(),
+  circles,
   diameter: pos.describe('How wide the spot is at the surface. A little more than the hole to be drilled leaves it with a chamfer'),
   zTop: mm.optional(),
 });
@@ -441,8 +446,9 @@ const MillEngrave = z.object({
 const MillThread = z.object({
   type: z.literal('mill_thread'),
   ...common,
-  cx: mm,
-  cy: mm,
+  cx: mm.optional(),
+  cy: mm.optional(),
+  circles,
   diameter: pos.describe('Nominal thread diameter (M8: 8)'),
   pitch: pos,
   zBottom: mm.describe('Where the thread ends (negative)'),
