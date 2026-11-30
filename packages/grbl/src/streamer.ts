@@ -4,7 +4,7 @@
  * oldest. Real-time commands (status, hold, resume, reset, overrides) are single bytes that
  * bypass the buffer. Transport-agnostic: Web Serial in the app, a fake controller in tests.
  */
-import { ALARMS, ERRORS, classify, type Incoming, type MachineState, type ProbeResult, type Status } from './status.ts';
+import { ALARMS, ERRORS, classify, type Incoming, type MachineState, type ProbeResult, type Status, type Wco } from './status.ts';
 
 export interface Transport {
   write(data: string): Promise<void>;
@@ -102,7 +102,7 @@ export class Streamer {
   #ev: StreamerEvents;
   #rx: number;
   #partial = '';
-  #wco: [number, number, number] | undefined;
+  #wco: Wco | undefined;
   #queue: StreamLine[] = [];
   #inflight: StreamLine[] = [];
   #used = 0;
@@ -115,6 +115,8 @@ export class Streamer {
   #replies: (((r: Reply) => void) | null)[] = [];
   /** The last probing result. */
   lastProbe: ProbeResult | null = null;
+  /** The controller's axis letters from $I ([AXS:4:XYZA]); null until it has said. */
+  axes: string | null = null;
   /** No status report for a while. */
   lost = false;
   #lastStatus = Date.now();
@@ -423,6 +425,9 @@ export class Streamer {
         // $I answers [OPT:flags,planner blocks,rx buffer bytes]
         const opt = /^\[OPT:[^,]*,(\d+),(\d+)/.exec(m.text);
         if (opt) this.setRxBuffer(Number(opt[2]));
+        // grblHAL's $I also says its axes: [AXS:count:letters]
+        const axs = /^\[AXS:\d+:([A-Z]+)\]$/.exec(m.text);
+        if (axs) this.axes = axs[1]!;
         return;
       }
     }

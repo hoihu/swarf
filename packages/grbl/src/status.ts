@@ -12,6 +12,9 @@ export interface Status {
   /** Work position (computed from MPos − WCO when the controller reports MPos). */
   wpos?: [number, number, number];
   mpos?: [number, number, number];
+  /** A fourth axis (A, degrees), when the controller reports four numbers: machine and work position. */
+  mposA?: number;
+  wposA?: number;
   feed?: number;
   spindle?: number;
   /** Overrides in percent: feed, rapid, spindle. */
@@ -27,6 +30,8 @@ export interface Status {
 /** A probing cycle's result: where the probe triggered (machine coordinates), and whether it did. */
 export interface ProbeResult {
   mpos: [number, number, number];
+  /** The fourth axis, when the report has four numbers. */
+  a?: number;
   ok: boolean;
 }
 
@@ -40,13 +45,22 @@ export type Incoming =
   | { kind: 'probe'; probe: ProbeResult }
   | { kind: 'other'; text: string };
 
+/** A work offset as reported: X Y Z, and A when the controller has a fourth axis. */
+export type Wco = [number, number, number, number?];
+
+/** The fourth number of a position, if there is one. */
+const fourth = (s: string): number | undefined => {
+  const v = s.split(',')[3];
+  return v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined;
+};
+
 const xyz = (s: string): [number, number, number] | undefined => {
   const n = s.split(',').map(Number);
   return n.length >= 3 && n.slice(0, 3).every(Number.isFinite) ? [n[0]!, n[1]!, n[2]!] : undefined;
 };
 
 /** One status report `<Idle|MPos:0.000,0.000,0.000|FS:0,0|…>`; `wco` is the last work offset seen. */
-export function parseStatus(line: string, wco?: [number, number, number]): { status: Status; wco?: [number, number, number] } | null {
+export function parseStatus(line: string, wco?: Wco): { status: Status; wco?: Wco } | null {
   const m = /^<([^>]*)>$/.exec(line.trim());
   if (!m) return null;
   const [head, ...fields] = m[1]!.split('|');
@@ -63,16 +77,21 @@ export function parseStatus(line: string, wco?: [number, number, number]): { sta
       case 'MPos': {
         const p = xyz(val);
         if (p) status.mpos = p;
+        const a = fourth(val);
+        if (p && a !== undefined) status.mposA = a;
         break;
       }
       case 'WPos': {
         const p = xyz(val);
         if (p) status.wpos = p;
+        const a = fourth(val);
+        if (p && a !== undefined) status.wposA = a;
         break;
       }
       case 'WCO': {
         const p = xyz(val);
-        if (p) newWco = p;
+        const a = fourth(val);
+        if (p) newWco = a === undefined ? p : [...p, a];
         break;
       }
       case 'FS':
@@ -101,10 +120,11 @@ export function parseStatus(line: string, wco?: [number, number, number]): { sta
     }
   }
   if (!status.wpos && status.mpos && newWco) status.wpos = [status.mpos[0] - newWco[0], status.mpos[1] - newWco[1], status.mpos[2] - newWco[2]];
+  if (status.wposA === undefined && status.mposA !== undefined && newWco?.[3] !== undefined) status.wposA = status.mposA - newWco[3];
   return newWco ? { status, wco: newWco } : { status };
 }
 
-export function classify(line: string, wco?: [number, number, number]): { incoming: Incoming; wco?: [number, number, number] } {
+export function classify(line: string, wco?: Wco): { incoming: Incoming; wco?: Wco } {
   const t = line.trim();
   if (t === 'ok') return { incoming: { kind: 'ok' } };
   let m = /^error:(\d+)/i.exec(t);
@@ -114,8 +134,8 @@ export function classify(line: string, wco?: [number, number, number]): { incomi
   const s = parseStatus(t, wco);
   if (s) return { incoming: { kind: 'status', status: s.status }, ...(s.wco ? { wco: s.wco } : {}) };
   if (/^Grbl(HAL)?\s/i.test(t)) return { incoming: { kind: 'welcome', text: t } };
-  m = /^\[PRB:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(?:,[^:]*)?:([01])\]$/.exec(t);
-  if (m) return { incoming: { kind: 'probe', probe: { mpos: [Number(m[1]), Number(m[2]), Number(m[3])], ok: m[4] === '1' } } };
+  m = /^\[PRB:(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?(?:,[^:]*)?:([01])\]$/.exec(t);
+  if (m) return { incoming: { kind: 'probe', probe: { mpos: [Number(m[1]), Number(m[2]), Number(m[3])], ...(m[4] !== undefined ? { a: Number(m[4]) } : {}), ok: m[5] === '1' } } };
   m = /^\[MSG:(.*)\]$/.exec(t);
   if (m) return { incoming: { kind: 'msg', text: m[1]! } };
   return { incoming: { kind: 'other', text: t } };
