@@ -2,7 +2,7 @@
   import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, circleGroups, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
-  import { issuesByField, machineFields, machineFrom, machineValue, opFields, toolFieldsFor } from './form.ts';
+  import { issuesByField, machineFields, machineFrom, machineValue, opFields, stockKinds, switchStock, toolFieldsFor } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
@@ -114,6 +114,10 @@
     if (parsed.success) store.set(parsed.data);
   }
   const num = (e: Event) => Number((e.currentTarget as HTMLInputElement).value);
+  function setStockKind(e: Event): void {
+    const parsed = Job.safeParse({ ...job, stock: switchStock(job.stock, (e.currentTarget as HTMLSelectElement).value as 'block' | 'round') });
+    if (parsed.success) store.set(parsed.data);
+  }
 
 
   // ---- machine settings
@@ -303,6 +307,14 @@
       </details>
     {:else if tab === 'stock'}
       <h3>Stock</h3>
+      {#if stockKinds(job).length}
+        <label class="wide">Kind
+          <select value={job.stock.kind} onchange={setStockKind}>
+            <option value="block">Block in the vise</option>
+            <option value="round">Round bar in the rotary</option>
+          </select>
+        </label>
+      {/if}
       {#if job.stock.kind === 'bar'}
         <label>Bar diameter <input type="number" step="0.5" min="1" value={job.stock.diameter} onchange={(e) => setStock({ diameter: num(e) })} /> mm</label>
         <label>Out of the chuck <input type="number" step="1" min="1" value={job.stock.stickout} onchange={(e) => setStock({ stickout: num(e) })} /> mm</label>
@@ -314,6 +326,10 @@
         <label>Height Z <input type="number" step="0.5" min="0.5" value={job.stock.z} onchange={(e) => setStock({ z: num(e) })} /> mm</label>
         <label>Raw top at Z <input type="number" step="0.1" value={job.stock.top} onchange={(e) => setStock({ top: num(e) })} /> mm</label>
         <p class="muted">X0 Y0 is the front-left corner of the block, Z0 the top after facing.</p>
+      {:else}
+        <label>Bar diameter <input type="number" step="0.5" min="1" value={job.stock.diameter} onchange={(e) => setStock({ diameter: num(e) })} /> mm</label>
+        <label>Out of the chuck <input type="number" step="1" min="1" value={job.stock.length} onchange={(e) => setStock({ length: num(e) })} /> mm</label>
+        <p class="muted">X0 is the bar's left end, Y0 Z0 on the axis of rotation, A0 where you set it.</p>
       {/if}
       <label class="wide">Material
         <select value={job.workMaterial} onchange={(e) => store.set(withWorkMaterial(job, (e.currentTarget as HTMLSelectElement).value as MaterialId))}>

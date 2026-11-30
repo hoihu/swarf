@@ -5,7 +5,7 @@
  * slide comes from (the lathe's Y points down, as for a front tool post).
  */
 import * as THREE from 'three';
-import { LatheMaterial, MillMaterial, arcPoints, walk, type Job, type Program, type Vec3 } from '@swarf/cam';
+import { LatheMaterial, MillMaterial, arcPoints, walk, type Job, type Program, type RotaryMaterial, type Round, type Vec3 } from '@swarf/cam';
 import { topOf, type Solid } from './sim/solids.ts';
 
 /** How the work looks: cut surfaces bright, what is left of the raw stock duller. */
@@ -92,10 +92,15 @@ export function stockOutline(job: Job): THREE.Group {
       const d = Math.sin((a * Math.PI) / 180) * r;
       line([{ x: c, y: d, z: s.front }, { x: c, y: d, z: s.front - s.stickout }], COLORS.stock, 0.6);
     }
+  } else {
+    // round stock in a rotary: along X from X0, on the axis
+    const r = s.diameter / 2;
+    for (const x of [0, s.length]) line(Array.from({ length: 65 }, (_, i) => ({ x, y: r * Math.cos((i / 64) * 2 * Math.PI), z: r * Math.sin((i / 64) * 2 * Math.PI) })), COLORS.stock, 0.9);
+    for (const [y, z] of [[r, 0], [0, r], [-r, 0], [0, -r]] as const) line([{ x: 0, y, z }, { x: s.length, y, z }], COLORS.stock, 0.6);
   }
   const L = 15;
   line([{ x: 0, y: 0, z: 0 }, { x: L, y: 0, z: 0 }], '#e5534b');
-  if (s.kind === 'block') line([{ x: 0, y: 0, z: 0 }, { x: 0, y: L, z: 0 }], '#57ab5a');
+  if (s.kind !== 'bar') line([{ x: 0, y: 0, z: 0 }, { x: 0, y: L, z: 0 }], '#57ab5a');
   line([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: L }], '#539bf5');
   return g;
 }
@@ -601,6 +606,46 @@ export function millMesh(m: MillMaterial, look: WorkLook = PLAIN): THREE.Group {
   box.translate(m.sx / 2, (m.top + bottom) / 2, -m.sy / 2);
   group.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: COLORS.stock, transparent: true, opacity: 0.6 })));
   return group;
+}
+
+/**
+ * Round stock in the rotary as the material model leaves it at A0, cut from above: the upper half
+ * from the height map, the lower half its mirror, there where the cut above did not reach below
+ * the axis (a hole drilled through shows from both sides). Along X from X0, on the axis.
+ */
+export function roundMesh(m: RotaryMaterial, look: WorkLook = PLAIN): THREE.Group {
+  const map = m.at(0);
+  const group = new THREE.Group();
+  for (const lower of [false, true]) {
+    const half = new MillMaterial({ kind: 'block', x: map.sx, y: map.sy, z: m.r, top: m.r }, map.cell);
+    for (let j = 0; j < map.ny; j++) {
+      const y = (j + 0.5) * map.cell - m.r;
+      const s = Math.sqrt(Math.max(0, m.r * m.r - y * y));
+      for (let i = 0; i < map.nx; i++) {
+        const h = map.h[j * map.nx + i]!;
+        half.h[j * map.nx + i] = lower ? (h > 1e-3 - s ? s : 0) : Math.max(0, h);
+      }
+    }
+    if (!lower) {
+      half.ex.set(map.ex);
+      half.ey.set(map.ey);
+    }
+    // all of it the raw colour: the bar's round top is not a cut floor
+    const g = millMesh(half, { ...look, raw: look.color });
+    for (const c of [...g.children]) if ((c as THREE.LineSegments).isLineSegments) g.remove(c); // the block outline
+    g.position.z = m.r; // the map's Y0 is the bar's front, the work's is on the axis
+    if (lower) g.scale.y = -1;
+    group.add(g);
+  }
+  return group;
+}
+
+/** The rotary's chuck (rotaryOf): a plain cylinder along X behind the jaw face. */
+export function rotaryChuck(c: Round): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(c.r, c.r, c.x1 - c.x0, 64).rotateZ(-Math.PI / 2).translate((c.x0 + c.x1) / 2, 0, 0);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#4a5257', metalness: 0.6, roughness: 0.45 }));
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /**

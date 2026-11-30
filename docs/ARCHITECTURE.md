@@ -45,7 +45,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   height above both). So far only `mill_drill` and `mill_spot` work on it, from above at A0, the
   bar's top as their top; home is over the middle of the bar above the clear height. Round stock
   without a rotary is `ROTARY_NOT_SET`, a rotary on a lathe `ROTARY_LATHE`, a rotary job with
-  other setups `ROTARY_SETUPS`.
+  other setups `ROTARY_SETUPS`. The app's stock form offers round stock only on a mill with a
+  rotary; the preview (`roundMesh`, `rotaryChuck` in `apps/web/src/lib/scene.ts`) draws the bar
+  from its height map at A0 (the upper half; the lower half its mirror, open where a cut went
+  through) and the chuck as a plain cylinder.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).

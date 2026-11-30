@@ -3,7 +3,7 @@
  * of fields. Labels and units live here; validation stays with zod.
  */
 import { z } from 'zod';
-import { Machine, Operation, Tool, type MachineKind, type OpType } from '@swarf/cam';
+import { Machine, Operation, Tool, type Job, type MachineKind, type OpType, type Stock } from '@swarf/cam';
 
 export interface Field {
   key: string;
@@ -260,4 +260,17 @@ export function machineFrom(value: Record<string, unknown>, was: Machine): Recor
   const travel = min !== undefined || max !== undefined ? { travel: { min, max } } : {};
   const tailstock = diameter !== undefined || length !== undefined ? { tailstock: { diameter, length } } : {};
   return { ...rest, envelope, rotary: { ...plain, ...travel, ...tailstock } };
+}
+
+/** The stock kinds the form offers to choose between: block or round on a mill with a rotary (or with round stock left on it); none to choose otherwise. */
+export function stockKinds(job: Job): Stock['kind'][] {
+  return job.machine.kind === 'mill' && (job.machine.rotary || job.stock.kind === 'round') ? ['block', 'round'] : [];
+}
+
+/** The stock as the other kind, of about the same size (a block's length and its smaller side; a bar's length and diameter). */
+export function switchStock(stock: Stock, kind: 'block' | 'round'): Stock {
+  if (stock.kind === kind) return stock;
+  if (stock.kind === 'round') return { kind: 'block', x: stock.length, y: stock.diameter, z: stock.diameter, top: 0 };
+  if (stock.kind === 'block') return { kind: 'round', diameter: Math.min(stock.y, stock.z), length: stock.x };
+  return stock;
 }

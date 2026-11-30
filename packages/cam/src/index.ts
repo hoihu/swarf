@@ -26,5 +26,6 @@ export { setupSheet, cutLines, toolSummary } from './sheet.ts';
 export { alignProgram, alignmentLines, isAligned, surfaceAt } from './align.ts';
 export { reviewJob } from './review.ts';
 export { adaptivePlans } from './ops/adaptive.ts';
+export { rotaryOf, type Round } from './ops/context.ts';
 export { carried } from './carry.ts';
 export { TURNS, turnedSize, mapPoint, unmapPoint, plainSetup, faceAfter, setupList, setupJobs, switchSetup, addSetup, removeSetup, renameSetup, leftBy } from './setups.ts';
