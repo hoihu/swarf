@@ -431,9 +431,19 @@ const MillPocket = z.object({
 
 const holes = z.array(z.object({ x: mm, y: mm })).min(1);
 
+/** Round stock in the rotary: the angle the part is turned to, or the same again at n angles evenly round. */
+const angles = {
+  a: z.number().optional().describe('Round stock: the angle (degrees, A) the part is turned to for this operation; default 0'),
+  around: z
+    .object({ count: count.max(360), start: z.number().default(0).describe('Degrees of the first') })
+    .optional()
+    .describe('Round stock: the operation again at count angles evenly round (instead of a)'),
+};
+
 const MillDrill = z.object({
   type: z.literal('mill_drill'),
   ...common,
+  ...angles,
   points: holes.optional(),
   circles,
   pattern,
@@ -460,6 +470,7 @@ const MillSlot = z.object({
 const MillSpot = z.object({
   type: z.literal('mill_spot'),
   ...common,
+  ...angles,
   points: holes.optional(),
   circles,
   pattern,

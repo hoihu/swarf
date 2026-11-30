@@ -528,8 +528,12 @@ describe('a fourth axis A', () => {
     await sim.close();
   });
 
-  it("streams cam's cross-drilled pin (round stock at A0) to the end on the four-axis simulator", async () => {
-    const text = readFileSync(new URL('../../cam/test/parts/mill/cross-drilled-pin.nc', import.meta.url), 'utf8');
+  it.each([
+    { part: 'cross-drilled-pin', last: 0 },
+    { part: 'collar-set-screws', last: 240 },
+    { part: 'pin-two-angles', last: 90 },
+  ])("streams cam's $part (round stock in the rotary) to the end on the four-axis simulator", async ({ part, last }) => {
+    const text = readFileSync(new URL(`../../cam/test/parts/mill/${part}.nc`, import.meta.url), 'utf8');
     const sim = new SimGrbl({ axes: 4, aRate: 36000, speed: 400, wco: [-200, -120, -80], mpos: [-160, -95, -30] });
     const states: JobState[] = [];
     const errors: string[] = [];
@@ -542,7 +546,7 @@ describe('a fourth axis A', () => {
     }
     expect(s.jobState).toBe('done');
     expect(errors).toEqual([]);
-    expect(sim.a - sim.wcoA).toBe(0);
+    expect(sim.a - sim.wcoA).toBe(last);
     await s.close();
     await sim.close();
   });
