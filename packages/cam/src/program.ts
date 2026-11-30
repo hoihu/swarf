@@ -5,7 +5,11 @@
 import type { MachineKind, Vec3 } from './schema.ts';
 
 export type Move =
-  | { type: 'rapid'; to: Vec3 }
+  /**
+   * `a` (rotary jobs): the angle the part is turned to by this move, degrees, absolute (absent:
+   * it stays). A turn of A is a rapid alone: `to` is where the tool already is.
+   */
+  | { type: 'rapid'; to: Vec3; a?: number }
   | { type: 'feed'; to: Vec3; f: number }
   /**
    * Arc in the XY plane (G17, mill) or the ZX plane (G18, lathe); `center` is absolute. `cw` is
@@ -89,14 +93,16 @@ export function arcPoints(from3: Vec3, m3: Extract<Move, { type: 'arc' }>, maxSe
   return pts;
 }
 
-/** Every move of the program in order, with its start point and segment index. */
-export function* walk(p: Program): Generator<{ seg: number; index: number; from: Vec3; move: Move }> {
+/** Every move of the program in order, with its start point, the angle of A it starts at (0 at the start) and segment index. */
+export function* walk(p: Program): Generator<{ seg: number; index: number; from: Vec3; a: number; move: Move }> {
   let at = p.home;
+  let a = 0;
   let index = 0;
   for (let s = 0; s < p.segments.length; s++) {
     for (const move of p.segments[s]!.moves) {
-      yield { seg: s, index: index++, from: at, move };
+      yield { seg: s, index: index++, from: at, a, move };
       at = move.to;
+      if (move.type === 'rapid' && move.a !== undefined) a = move.a;
     }
   }
 }

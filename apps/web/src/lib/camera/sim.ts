@@ -288,7 +288,7 @@ export class SimCamera {
       this.#tool.add(module);
       plate.position.set(...MARKER_OFFSET.mill);
       plate.lookAt(new THREE.Vector3(...MARKER_OFFSET.mill).add(new THREE.Vector3(0, -1, 0.35)));
-    } else {
+    } else if (job.stock.kind === 'bar') {
       const s = job.stock;
       const chuckZ = s.front - s.stickout;
       // the bar as it really is: not quite the job's

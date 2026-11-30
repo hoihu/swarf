@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RT, SimGrbl, Streamer, classify, parseStatus, prepare, type JobState, type Transport } from '../src/index.ts';
 
@@ -523,6 +524,25 @@ describe('a fourth axis A', () => {
     expect(s.last?.wpos).toEqual([0, 0, 0]);
     await s.request('G10 L2 P1 A10');
     expect(sim.wcoA).toBe(10);
+    await s.close();
+    await sim.close();
+  });
+
+  it("streams cam's cross-drilled pin (round stock at A0) to the end on the four-axis simulator", async () => {
+    const text = readFileSync(new URL('../../cam/test/parts/mill/cross-drilled-pin.nc', import.meta.url), 'utf8');
+    const sim = new SimGrbl({ axes: 4, aRate: 36000, speed: 400, wco: [-200, -120, -80], mpos: [-160, -95, -30] });
+    const states: JobState[] = [];
+    const errors: string[] = [];
+    const s = new Streamer(sim, { job: (st) => states.push(st), log: (dir, t) => { if (dir === 'in' && t.startsWith('error')) errors.push(t); } }, { pollMs: 4 });
+    await wait(20);
+    await s.run(text, { skipLeadingPause: true });
+    for (let i = 0; i < 4000 && !['done', 'failed', 'stopped'].includes(s.jobState); i++) {
+      if (s.jobState === 'waiting') await s.resume();
+      await wait(5);
+    }
+    expect(s.jobState).toBe('done');
+    expect(errors).toEqual([]);
+    expect(sim.a - sim.wcoA).toBe(0);
     await s.close();
     await sim.close();
   });

@@ -6,7 +6,7 @@ export { generate, withIds, opLabel } from './generate.ts';
 export { analyze, simulate, errorsOf, hasErrors, resumeFrom, type Analysis } from './check.ts';
 export { lintGcode } from './lint-gcode.ts';
 export { runnable, type Runnable, type Refused } from './pipeline.ts';
-export { LatheMaterial, MillMaterial, samplePath } from './sim.ts';
+export { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';
 export { measureLathe, type LatheStep } from './measure.ts';
 export { emit, fixed, roundTo, type Emitted } from './emit.ts';
 export { MILL, MILL_TOOLS, EXAMPLES, emptyJob, millWithRotary } from './presets.ts';

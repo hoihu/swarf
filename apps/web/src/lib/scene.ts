@@ -82,7 +82,7 @@ export function stockOutline(job: Job): THREE.Group {
     const z0 = s.top - s.z;
     for (const z of [z0, s.top]) line([{ x: 0, y: 0, z }, { x: s.x, y: 0, z }, { x: s.x, y: s.y, z }, { x: 0, y: s.y, z }, { x: 0, y: 0, z }], COLORS.stock, 0.9);
     for (const [x, y] of [[0, 0], [s.x, 0], [s.x, s.y], [0, s.y]] as const) line([{ x, y, z: z0 }, { x, y, z: s.top }], COLORS.stock, 0.9);
-  } else {
+  } else if (s.kind === 'bar') {
     const r = s.diameter / 2;
     const ring = (z: number) => line(Array.from({ length: 65 }, (_, i) => ({ x: r * Math.cos((i / 64) * 2 * Math.PI), y: r * Math.sin((i / 64) * 2 * Math.PI), z })), COLORS.stock, 0.9);
     ring(s.front);

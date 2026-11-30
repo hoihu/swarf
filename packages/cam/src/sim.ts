@@ -362,3 +362,59 @@ export class MillMaterial {
     }
   }
 }
+
+/**
+ * Round stock in a rotary (X0 its left end, Y0 Z0 on the axis): a height map per angle of A, each
+ * over the bar's box and started from the round bar (the circle's top; outside it no metal).
+ * Cuts made at one angle are not yet seen at another: the bar is taken as uncut there, the
+ * careful side for every check (they see more metal, not less).
+ */
+export class RotaryMaterial {
+  readonly r: number;
+  readonly cell: number;
+  /** As MillMaterial.noteWalls, for every angle's map. */
+  noteWalls = false;
+  readonly #stock: Extract<Stock, { kind: 'block' }>;
+  readonly #maps = new Map<number, MillMaterial>();
+
+  constructor(stock: Extract<Stock, { kind: 'round' }>) {
+    this.r = stock.diameter / 2;
+    this.#stock = { kind: 'block', x: stock.length, y: stock.diameter, z: stock.diameter, top: this.r };
+    this.cell = this.at(0).cell;
+  }
+
+  /** The height map of the part turned to angle `a` (its Y is shifted by the radius: 0 is the bar's front). */
+  at(a: number): MillMaterial {
+    let m = this.#maps.get(a);
+    if (!m) {
+      m = new MillMaterial(this.#stock, this.cell);
+      for (let j = 0; j < m.ny; j++) {
+        const y = (j + 0.5) * m.cell - this.r;
+        const top = Math.abs(y) < this.r ? Math.sqrt(this.r * this.r - y * y) : m.bottom;
+        m.h.fill(top, j * m.nx, (j + 1) * m.nx);
+      }
+      this.#maps.set(a, m);
+    }
+    m.noteWalls = this.noteWalls;
+    return m;
+  }
+
+  #shift = (p: Vec3): Vec3 => ({ x: p.x, y: p.y + this.r, z: p.z });
+
+  hit(p: Vec3, tool: Tool, a = 0): Hit | null {
+    const h = this.at(a).hit(this.#shift(p), tool);
+    return h && { ...h, at: p };
+  }
+
+  cutPath(points: Vec3[], tool: Tool, a = 0): number {
+    return this.at(a).cutPath(points.map(this.#shift), tool);
+  }
+
+  /** The top of the metal at (x, y) with the part at angle `a` (the bar's bottom, -r, where none is left). */
+  topAt(x: number, y: number, a = 0): number {
+    const m = this.at(a);
+    const i = Math.min(m.nx - 1, Math.max(0, Math.floor(x / m.cell)));
+    const j = Math.min(m.ny - 1, Math.max(0, Math.floor((y + this.r) / m.cell)));
+    return m.h[j * m.nx + i]!;
+  }
+}

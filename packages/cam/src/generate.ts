@@ -8,7 +8,7 @@ import { cutting } from './feeds.ts';
 import { fitArcs } from './arcfit.ts';
 import { generateLathe, latheSpeedDiameter } from './ops/lathe.ts';
 import { generateMill } from './ops/mill.ts';
-import { latheSafe, millSafeZ } from './ops/context.ts';
+import { latheSafe, millSafeZ, rotaryOf } from './ops/context.ts';
 import { CamError, v, type Move, type Program, type Segment } from './program.ts';
 import { fillThread } from './standards.ts';
 import { OP_MACHINE, OP_TOOLS, cone, toolOf, type Job, type Operation, type Tool, type Vec3 } from './schema.ts';
@@ -42,6 +42,9 @@ function homeOf(job: Job): Vec3 {
   }
   // above the rapids' height, and above everything known to stand on the table
   const over = Math.max(-Infinity, ...job.obstacles.map((o) => o.top)) + job.machine.clearance;
+  // a rotary job: over the middle of the bar on the axis, above all that turns with A
+  const rot = rotaryOf(job);
+  if (rot) return v(rot.bar.x1 / 2, 0, Math.max(millSafeZ(job) + 10, over, rot.clear));
   return v(0, 0, Math.max(millSafeZ(job) + 10, over));
 }
 
@@ -140,12 +143,17 @@ function millSpeedDiameter(op: Operation, tool: Tool): number {
 export function generate(job: Job, part: 1 | 2 = 1): Generated {
   const diagnostics: Diagnostic[] = [];
   const kind = job.machine.kind;
-  const stockOk = kind === 'lathe' ? job.stock.kind === 'bar' : job.stock.kind === 'block';
+  const round = kind === 'mill' && job.stock.kind === 'round';
+  const stockOk = kind === 'lathe' ? job.stock.kind === 'bar' : job.stock.kind === 'block' || (round && !!job.machine.rotary);
   const program: Program = { kind, home: stockOk ? homeOf(job) : v(0, 0, 0), segments: [] };
   if (!stockOk) {
-    diagnostics.push({ severity: 'error', code: 'STOCK_KIND', message: `A ${kind} needs ${kind === 'lathe' ? 'bar' : 'block'} stock.` });
+    if (round) diagnostics.push({ severity: 'error', code: 'ROTARY_NOT_SET', message: 'Round stock is held in a rotary: switch on the rotary (4th axis) in the machine settings and type in its chuck size.' });
+    else diagnostics.push({ severity: 'error', code: 'STOCK_KIND', message: `A ${kind} needs ${kind === 'lathe' ? 'bar' : 'block'} stock.` });
     return { program, diagnostics };
   }
+  if (kind === 'lathe' && job.machine.rotary) diagnostics.push({ severity: 'error', code: 'ROTARY_LATHE', message: 'A rotary (4th axis) belongs on a mill: switch it off in the machine settings of this lathe.' });
+  if (round && job.setups?.others.length)
+    diagnostics.push({ severity: 'error', code: 'ROTARY_SETUPS', message: 'A job in the rotary is one setup: the part turns with A instead of being clamped again. Remove the other setups.' });
 
   const ops = withIds(job.operations);
   const k = ops.findIndex((o) => o.type === 'lathe_turn' && o.finishBy === 'measured');

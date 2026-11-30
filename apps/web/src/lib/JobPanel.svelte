@@ -308,7 +308,7 @@
         <label>Out of the chuck <input type="number" step="1" min="1" value={job.stock.stickout} onchange={(e) => setStock({ stickout: num(e) })} /> mm</label>
         <label>Raw face at Z <input type="number" step="0.1" value={job.stock.front} onchange={(e) => setStock({ front: num(e) })} /> mm</label>
         <p class="muted">Z0 is the finished front face; facing removes what sits in front of it.</p>
-      {:else}
+      {:else if job.stock.kind === 'block'}
         <label>Length X <input type="number" step="1" min="1" value={job.stock.x} onchange={(e) => setStock({ x: num(e) })} /> mm</label>
         <label>Width Y <input type="number" step="1" min="1" value={job.stock.y} onchange={(e) => setStock({ y: num(e) })} /> mm</label>
         <label>Height Z <input type="number" step="0.5" min="0.5" value={job.stock.z} onchange={(e) => setStock({ z: num(e) })} /> mm</label>
