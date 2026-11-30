@@ -11,7 +11,8 @@ import { carried } from './carry.ts';
 import { plannedSeconds } from './planner.ts';
 import { intentChecks } from './intent.ts';
 import { cone, toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
-import { LatheMaterial, MillMaterial, samplePath } from './sim.ts';
+import { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';
+import { rotaryOf, type Round } from './ops/context.ts';
 import { cuttingData } from './feeds.ts';
 import { MATERIALS } from './materials.ts';
 
@@ -21,7 +22,7 @@ export interface Analysis {
   aligned: Aligned;
   diagnostics: Diagnostic[];
   /** Material after the whole program (or after `upTo` moves). */
-  material: LatheMaterial | MillMaterial | null;
+  material: LatheMaterial | MillMaterial | RotaryMaterial | null;
   seconds: number;
   moves: number;
   /** Which program of a job with a measured finish (generate's `part`; 1 for any other job). */
@@ -39,7 +40,7 @@ const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p
  * the travel are checked on it as well, the material on the block as drawn.
  * `part`: 2 for program 2 of a measured finish, which starts from what program 1 leaves.
  */
-export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned; part?: 1 | 2 } = {}): { material: LatheMaterial | MillMaterial | null; diagnostics: Diagnostic[] } {
+export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned; part?: 1 | 2 } = {}): { material: LatheMaterial | MillMaterial | RotaryMaterial | null; diagnostics: Diagnostic[] } {
   const docOf = (tool: Tool) => cuttingData(tool, job.workMaterial).doc;
   const diagnostics: Diagnostic[] = [];
   const lathe = program.kind === 'lathe';
@@ -48,9 +49,11 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
   // (a later setup of a part starts from what the ones before left: carry.ts)
   // and program 2 of a measured finish from what program 1 left
   const after1 = o.part === 2 ? analyze(job, 1).material : null;
-  const material = job.stock.kind === 'bar' ? (after1 instanceof LatheMaterial ? after1.copy() : new LatheMaterial(job.stock)) : new MillMaterial(job.stock, undefined, carried(job));
-  if ((lathe && !(material instanceof LatheMaterial)) || (!lathe && !(material instanceof MillMaterial))) return { material: null, diagnostics };
-  if (material instanceof MillMaterial) material.noteWalls = !!o.walls;
+  const st = job.stock;
+  const rot = rotaryOf(job);
+  const material = st.kind === 'bar' ? (after1 instanceof LatheMaterial ? after1.copy() : new LatheMaterial(st)) : st.kind === 'round' ? new RotaryMaterial(st) : new MillMaterial(st, undefined, carried(job));
+  if (lathe !== material instanceof LatheMaterial || (material instanceof RotaryMaterial && !rot)) return { material: null, diagnostics };
+  if (!(material instanceof LatheMaterial)) material.noteWalls = !!o.walls;
 
   const env = job.machine.envelope;
   const chuckR = job.stock.kind === 'bar' ? (job.machine.chuckDiameter ?? job.stock.diameter * 2.5) / 2 : 0;
@@ -66,7 +69,13 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
   if (lathe && job.machine.chuckMaxRpm !== undefined)
     for (const s of program.segments)
       if (s.rpm > job.machine.chuckMaxRpm) once({ severity: 'error', code: 'CHUCK_RPM', message: `${s.label} runs the spindle at ${s.rpm} rpm, above the chuck's rated ${job.machine.chuckMaxRpm} rpm.`, opId: s.opId });
-  const step = lathe ? 0.1 : Math.max(0.1, (material as MillMaterial).cell * 0.5);
+  const step = lathe ? 0.1 : Math.max(0.1, (material as MillMaterial | RotaryMaterial).cell * 0.5);
+  /** The tool (a cylinder from its tip at p up) inside a cylinder lying along X, grown by `grow`. */
+  const inRound = (p: Vec3, r: number, c: Round, grow = 0) => {
+    const R = c.r + grow;
+    const y = Math.max(0, Math.abs(p.y) - r);
+    return p.x + r > c.x0 + 1e-6 && p.x - r < c.x1 - 1e-6 && y < R - 1e-6 && p.z < Math.sqrt(R * R - y * y) - 1e-6;
+  };
   // where the machine goes: the clamps and the travel (in work coordinates, where they really are)
   const reach = (tool: Tool, from: Vec3, pts: Vec3[], move: Move, index: number, opId: string, report = once) => {
     // obstacles (mill): the tool is a cylinder from its tip up; any move, rapids too, must keep it clear
@@ -97,13 +106,26 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
   };
   let prevType: string | null = null;
 
-  for (const { seg, index, from, move } of walk(program)) {
+  for (const { seg, index, from, a, move } of walk(program)) {
     if (index >= upTo) break;
     const segment = program.segments[seg]!;
     const opId = segment.opId;
     const tool = toolOf(job, segment.tool) as Tool;
     const pts = samplePath(from, move, step);
     reach(tool, from, pts, move, index, opId);
+    if ('a' in move && move.a !== undefined && move.a !== a) {
+      const moved = move.type !== 'rapid' || Math.hypot(move.to.x - from.x, move.to.y - from.y, move.to.z - from.z) > 1e-9;
+      // indexed work: A turns alone, on a rapid, with the tool where it is
+      if (moved) once({ severity: 'error', code: 'INDEX_MOVES', message: `A turn to ${move.a}° is made together with a move of the tool: A must turn alone, on a rapid.`, opId, move: index });
+      // ...and clear of all that turns with it
+      else if (!rot || inRound(from, (tool?.diameter ?? 0) / 2, rot.bar, job.machine.clearance) || inRound(from, (tool?.diameter ?? 0) / 2, rot.chuck, job.machine.clearance))
+        once({ severity: 'error', code: 'INDEX_LOW', message: `A turns to ${move.a}° with T${tool?.id} at ${fmt(from, false)}, ${rot ? `inside what turns with it: rise to Z${rot.clear} first` : 'but this job has no rotary'}.`, opId, move: index });
+    }
+    if (rot && tool) {
+      const r = (tool.diameter ?? 0) / 2;
+      const p = [from, ...pts].find((q) => inRound(q, r, rot.chuck));
+      if (p) once({ severity: 'error', code: 'ROTARY_CHUCK', message: `T${tool.id} runs into the rotary's chuck (Ø${rot.chuck.r * 2}, X${rot.chuck.x0} to X${rot.chuck.x1}) near ${fmt(p, false)}: keep it clear of the jaws.`, opId, move: index });
+    }
     if (lathe) {
       const lm = material as LatheMaterial;
       const [lo] = LatheMaterial.footprint(tool);
@@ -129,7 +151,7 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
       prevType = move.type;
       if (fromThread) continue;
       for (const p of pts) {
-        const h = material.hit(p, tool);
+        const h = material.hit(p, tool, a);
         if (h) {
           once({ severity: 'error', code: 'RAPID_IN_MATERIAL', message: `Rapid move runs ${h.depth.toFixed(2)} mm into material near ${fmt(p, lathe)}.`, opId, move: index });
           break;
@@ -160,14 +182,14 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     } else {
       // plunging straight down into material needs a centre-cutting tool
       const plunge = move.type === 'feed' && Math.abs(move.to.x - from.x) < 1e-6 && Math.abs(move.to.y - from.y) < 1e-6 && move.to.z < from.z;
-      if (plunge && tool.type === 'endmill' && tool.centerCutting === false && material.hit(move.to, tool)) {
+      if (plunge && tool.type === 'endmill' && tool.centerCutting === false && material.hit(move.to, tool, a)) {
         once({ severity: 'error', code: 'PLUNGE', message: `T${tool.id} is not centre-cutting but plunges into material at ${fmt(move.to, false)}.`, opId, move: index });
       }
       // a thread mill goes down a hole that is already there
-      if (plunge && tool.type === 'threadmill' && material.hit(move.to, tool)) {
+      if (plunge && tool.type === 'threadmill' && material.hit(move.to, tool, a)) {
         once({ severity: 'error', code: 'THREAD_NO_HOLE', message: `T${tool.id} goes down into solid material at ${fmt(move.to, false)}: drill the core hole first (for an internal thread, its diameter less the pitch).`, opId, move: index });
       }
-      const depth = material.cutPath(pts, tool);
+      const depth = material.cutPath(pts, tool, a);
       const limit = tool.fluteLength ?? Infinity;
       if (depth > limit + 0.05) once({ severity: 'error', code: 'TOO_DEEP', message: `Cut is ${depth.toFixed(2)} mm deep; T${tool.id}'s flutes are ${limit} mm.`, opId, move: index });
       else if (tool.type === 'chamfer') {

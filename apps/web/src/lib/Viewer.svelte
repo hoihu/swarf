@@ -2,7 +2,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { LatheMaterial, MillMaterial, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
+  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
   import { drawingLines, latheMesh, millMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
@@ -178,6 +178,7 @@ float freshCut() {
     const s = job.stock;
     const r = (toolOf(job, toolId)?.diameter ?? 6) / 2;
     if (s.kind === 'block') return p.z <= s.top + 0.02 && p.x > -r && p.x < s.x + r && p.y > -r && p.y < s.y + r;
+    if (s.kind === 'round') return false;
     return p.x <= s.diameter / 2 + 0.02 && p.z <= s.front + 0.02;
   }
 
@@ -196,7 +197,7 @@ float freshCut() {
       };
       chips.ground = ground;
       coolant.ground = ground;
-    } else {
+    } else if (s.kind === 'bar') {
       const y = -Math.max(s.diameter * 1.1, (job.machine.chuckDiameter ?? s.diameter * 2.5) / 2 + 12);
       const ground = (x: number, z: number) => (Math.abs(z) < s.diameter * 1.6 && x > s.front - s.stickout - 60 && x < s.front + 80 ? y + 5 : -Infinity);
       chips.ground = ground;
@@ -453,7 +454,9 @@ float freshCut() {
 
   /** The part as the program leaves it after `at` moves (and, while playing, cut on to where the tool is). */
   function buildPart(): void {
-    material = simulate(job, program, at, { walls: true }).material;
+    const m = simulate(job, program, at, { walls: true }).material;
+    // (round stock in a rotary: its part is drawn from A4b on)
+    material = m instanceof RotaryMaterial ? null : m;
     way = null; // sampled at the new material's step
     cutClock = at > 0 ? ends[at - 1]! : 0;
     if (playing) cutOn(clock);
@@ -614,6 +617,10 @@ float freshCut() {
       size = Math.max(s.stickout * 1.25, s.diameter * 2);
       // from the operator's side and above: the tool comes in from the front, the cuts lie level
       dir = new THREE.Vector3(0.3, 0.85, 1);
+    } else if (s.kind === 'round') {
+      center = new THREE.Vector3(s.length / 2, 0, 0);
+      size = Math.max(s.length, s.diameter) * 1.15;
+      dir = new THREE.Vector3(0.35, 0.95, 1);
     } else {
       center = new THREE.Vector3(s.x / 2, s.top - s.z / 2, -s.y / 2);
       size = Math.max(s.x, s.y, s.z) * 1.15;

@@ -7,6 +7,7 @@
  * all of that, so the preview shows exactly what the machine will do.
  */
 import { alignPieces, alignmentLines, type Aligned } from './align.ts';
+import { rotaryOf } from './ops/context.ts';
 import { walk, type Program } from './program.ts';
 import { toolOf, type Job } from './schema.ts';
 
@@ -34,6 +35,7 @@ function num(n: number): string {
 
 function stockLine(job: Job): string {
   const s = job.stock;
+  if (s.kind === 'round') return `stock: round bar Ø${num(s.diameter)}, ${num(s.length)} out of the rotary's chuck`;
   return s.kind === 'bar'
     ? `stock: bar Ø${num(s.diameter)}, ${num(s.stickout)} out of the chuck, raw face at Z${num(s.front)}`
     : `stock: block ${num(s.x)} x ${num(s.y)} x ${num(s.z)}, raw top at Z${num(s.top)}, X0 Y0 = front left corner`;
@@ -63,6 +65,11 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
   lines.push(comment(`${job.machine.name}, ${lathe ? 'lathe' : 'mill'}, mm`));
   lines.push(comment(stockLine(job)));
   if (lathe) lines.push(comment(`X is a ${dia ? 'diameter' : 'radius'}; Z0 = finished front face`));
+  // a rotary job: the angle is said after rising at the start and at every tool change (it may have been jogged)
+  const rot = rotaryOf(job) && job.machine.rotary;
+  const L = job.machine.rotary?.letter ?? 'A';
+  const A = (a: number) => `G0 ${L}${num(rot && rot.positive === 'top-to-front' ? -a : a)}`;
+  if (rot) lines.push(comment(`rotary: ${L} along X, chuck on the ${rot.chuckSide}, +${L} turns the top to the ${rot.positive === 'top-to-back' ? 'back' : 'front'}; X0 = ${rot.chuckSide === 'left' ? 'jaw face' : 'free end'}, Y0 Z0 on the axis, ${L}0 as set`));
   for (const l of alignmentLines(job)) lines.push(comment(`measured: ${l}`));
   if (from > 0) lines.push(comment(`starting again at ${program.segments[from]?.opId ?? '?'}: everything before it is taken as done`));
   // the modes the program relies on: said at the start and again after every tool change (touching
@@ -76,6 +83,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
   let py: number | null = null;
   let pz: number | null = null;
   let pf: number | null = null;
+  let pa: number | null = null;
 
   const axes = (x: number, y: number, z: number, force = false) => {
     const w: string[] = [];
@@ -96,7 +104,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
   let tool: number | null = null;
   let rpm: number | null = null;
   let segIndex = -1;
-  for (const { seg, move } of walk(program)) {
+  for (const { seg, move, a } of walk(program)) {
     if (seg < from) {
       lineOfMove.push(-1);
       continue;
@@ -116,6 +124,10 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
         // nothing is known about where the tool is or what was typed meanwhile: say everything again
         modes();
         lines.push(`G0 Z${num(home.z)}`);
+        if (rot) {
+          lines.push(A(a));
+          pa = a;
+        }
         lines.push(lathe ? `G0 X${num(X(home.x))}` : `G0 X${num(home.x)} Y${num(home.y)}`);
         px = home.x;
         py = home.y;
@@ -153,13 +165,20 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
       if (move.plane === 'zx') w.push(`I${num(move.center.x - sx)}`, `K${num(move.center.z - (pz0 ?? 0))}`);
       else w.push(`I${num(move.center.x - sx)}`, `J${num(move.center.y - sy)}`);
     } else {
-      const a = axes(move.to.x, move.to.y, move.to.z);
-      if (!a.length) {
+      const xyz = axes(move.to.x, move.to.y, move.to.z);
+      // a turn of A: on a G0 of its own (a move of the tool with it is the checks' INDEX_MOVES and the lint's A_WITH_AXES)
+      const to = move.type === 'rapid' ? move.a : undefined;
+      const turn = to !== undefined && to !== pa ? A(to).slice(3) : null;
+      if (!xyz.length && !turn) {
         lineOfMove.push(lines.length - 1);
         continue;
       }
-      if (code !== motion) w.push(code);
-      w.push(...a);
+      if (code !== motion || turn) w.push(code);
+      w.push(...xyz);
+      if (turn) {
+        w.push(turn);
+        pa = to!;
+      }
     }
     if (move.type !== 'rapid' && move.f !== pf) {
       w.push(`F${num(move.f)}`);

@@ -2,7 +2,8 @@
  * The job model: machine, tool table, stock and an ordered list of operations.
  * Everything is in millimetres and work coordinates. On the lathe, X is a radius internally
  * (the G-code emitter writes diameters in G7 mode); Z0 is the finished front face.
- * On the mill, X0 Y0 is the stock's front-left corner and Z0 its top.
+ * On the mill, X0 Y0 is the stock's front-left corner and Z0 its top; with round stock in a rotary,
+ * X0 is the bar's left end and Y0 Z0 lie on the axis of rotation.
  */
 import { z } from 'zod';
 import { MaterialId } from './materials.ts';
@@ -18,7 +19,7 @@ export const MachineKind = z.enum(['lathe', 'mill']);
 export type MachineKind = z.infer<typeof MachineKind>;
 
 /**
- * Mill: a rotary (4th axis) along X, held in a chuck. Not used by any operation yet; absent is
+ * Mill: a rotary (4th axis) along X, held in a chuck; round stock is worked in it. Absent is
  * the 3-axis mill. The chuck size has to be typed in: nothing is assumed about the hardware.
  */
 export const Rotary = z.object({
@@ -157,6 +158,13 @@ export const Stock = z.discriminatedUnion('kind', [
     z: pos,
     /** Z of the raw top (material left to face off), default 0. */
     top: mm.default(0),
+  }),
+  /** Mill with a rotary: a round bar in its chuck. X0 at the left end, Y0 Z0 on the axis. */
+  z.object({
+    kind: z.literal('round'),
+    diameter: pos,
+    /** Length out of the chuck's jaws. */
+    length: pos,
   }),
 ]);
 export type Stock = z.infer<typeof Stock>;

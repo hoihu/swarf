@@ -175,6 +175,10 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     holding.push(`Chuck jaws at ${z(jaws)}`);
     const tr = min as Vec3 | null;
     if (tr) holding.push(`The tools come to ${z(tr.z)}: ${fixed(tr.z - jaws, 1)} mm from the jaws`);
+  } else if (st.kind === 'round') {
+    stock.push(`Round bar Ø${fixed(st.diameter, 2)} mm, ${fixed(st.length, 1)} mm out of the rotary's chuck`);
+    zero.push("X0: the bar's left end; Y0 Z0: on the axis of rotation; A0: where you set it");
+    holding.push(`The tool waits at ${z(p.home.z)} before the program, at tool changes and after it`);
   } else {
     stock.push(`Block ${fixed(st.x, 1)} × ${fixed(st.y, 1)} × ${fixed(st.z, 1)} mm (X × Y × Z)`);
     zero.push('X0 Y0: the front-left corner of the block');

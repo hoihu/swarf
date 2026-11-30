@@ -1,0 +1,33 @@
+{
+  "swarf": "job",
+  "version": 1,
+  "job": {
+    "name": "Cross-drilled pin",
+    "machine": {
+      "kind": "mill",
+      "name": "grblHAL mill with rotary",
+      "envelope": { "min": { "x": -30, "y": -30, "z": -30 }, "max": { "x": 300, "y": 200, "z": 60 } },
+      "minRpm": 500,
+      "maxRpm": 6000,
+      "maxFeed": 2000,
+      "rapidRate": 3000,
+      "clearance": 2,
+      "accel": 300,
+      "junctionDeviation": 0.01,
+      "arcTolerance": 0.005,
+      "rotary": { "letter": "A", "chuckDiameter": 60, "chuckLength": 40 }
+    },
+    "tools": [
+      { "id": 3, "name": "Drill Ø5 HSS", "type": "drill", "diameter": 5, "fluteLength": 40 },
+      { "id": 4, "name": "Chamfer mill Ø6 90° carbide", "type": "chamfer", "diameter": 6, "flutes": 2, "angle": 90 }
+    ],
+    "stock": { "kind": "round", "diameter": 12, "length": 40 },
+    "workMaterial": "aluminium",
+    "material": "6082",
+    "notes": "A Ø12 aluminium bar, 40 mm out of the rotary's chuck. X0 at the jaw face, Y0 Z0 on the axis, A0 where the operator set it. One Ø5 hole straight through at X25, spotted first.",
+    "operations": [
+      { "id": "op1", "type": "mill_spot", "tool": 4, "points": [{ "x": 25, "y": 0 }], "diameter": 5.5 },
+      { "id": "op2", "type": "mill_drill", "tool": 3, "points": [{ "x": 25, "y": 0 }], "zBottom": -7, "peck": 4 }
+    ]
+  }
+}

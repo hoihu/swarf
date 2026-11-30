@@ -5,12 +5,12 @@
  */
 import type { Diagnostic } from './diagnostic.ts';
 import type { Job } from './schema.ts';
-import { LatheMaterial, type MillMaterial } from './sim.ts';
+import { LatheMaterial, type MillMaterial, type RotaryMaterial } from './sim.ts';
 
 /** Tolerance on a stated diameter when none is given (±mm). */
 const INTENT_TOL = 0.05;
 
-export function intentChecks(job: Job, analysis: { material: LatheMaterial | MillMaterial | null }): Diagnostic[] {
+export function intentChecks(job: Job, analysis: { material: LatheMaterial | MillMaterial | RotaryMaterial | null }): Diagnostic[] {
   const m = analysis.material;
   return job.intent.flatMap((it): Diagnostic[] => {
     const name = `Ø${it.value} at Z${it.at}${it.source ? ` ("${it.source}")` : ''}`;

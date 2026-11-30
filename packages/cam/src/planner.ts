@@ -66,7 +66,18 @@ function blockTime(len: number, v0: number, v1: number, vMax: number, a: number)
   return (vMax - v0) / a + (vMax - v1) / a + (len - dAcc - dDec) / vMax;
 }
 
-export function plannedSeconds(p: Program, s: PlannerSettings): number {
+export function plannedSeconds(p: Program, s: PlannerSettings & { rotary?: { maxRate: number; accel: number } | undefined }): number {
+  return linearSeconds(p, s) + turnSeconds(p, s.rotary);
+}
+
+/** The turns of A (indexed work: A alone, from standstill to standstill at its own rate and acceleration). */
+function turnSeconds(p: Program, rot: { maxRate: number; accel: number } | undefined): number {
+  let t = 0;
+  for (const { a, move } of walk(p)) if (move.type === 'rapid' && move.a !== undefined && move.a !== a) t += blockTime(Math.abs(move.a - a), 0, 0, (rot?.maxRate ?? 3600) / 60, rot?.accel ?? 720);
+  return t;
+}
+
+function linearSeconds(p: Program, s: PlannerSettings): number {
   const a = s.accel;
   const bl = blocks(p, s.rapidRate);
   // junction speeds (grbl: v² = a · δ · sin(θ/2) / (1 − sin(θ/2)))

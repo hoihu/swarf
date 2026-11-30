@@ -15,8 +15,10 @@ const END = 'M5\nM30\n';
 
 describe('lintGcode', () => {
   it('passes every golden part', () => {
-    expect(golden.length).toBe(8);
-    for (const { file, kind } of golden) expect(lintGcode(readFileSync(new URL(file, dir), 'utf8'), kind), file).toEqual([]);
+    expect(golden.length).toBe(9);
+    // (the round bar in the rotary is read with its rotary: A turns at or above Z32, the home height)
+    const rotary = { 'mill/cross-drilled-pin.nc': { letter: 'A' as const, travel: 'continuous' as const, clear: 32 } };
+    for (const { file, kind } of golden) expect(lintGcode(readFileSync(new URL(file, dir), 'utf8'), kind, { rotary: rotary[file as keyof typeof rotary] }), file).toEqual([]);
   });
 
   it('passes the examples (the lathe in diameter and radius mode)', () => {

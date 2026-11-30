@@ -40,6 +40,7 @@ Finish with a short reply (2–4 sentences): what the job does now, anything the
 
 function stockText(job: Job): string {
   const s = job.stock;
+  if (s.kind === 'round') return `round bar Ø${s.diameter}, ${s.length} mm out of the rotary's chuck (X0 its left end, Y0 Z0 on the axis)`;
   return s.kind === 'bar' ? `bar Ø${s.diameter}, ${s.stickout} mm out of the chuck, raw face at Z${s.front}` : `block ${s.x}×${s.y}×${s.z}, raw top at Z${s.top}`;
 }
 

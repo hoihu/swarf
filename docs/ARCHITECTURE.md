@@ -39,21 +39,37 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `THREAD_NOT_STANDARD` note. A name not in the table fails validation.
   A mill may have `machine.rotary` (a 4th axis along X: letter, chuck side, direction, chuck size
   that must be typed, rate, travel, holding, tailstock; `docs/4th-axis-plan.md` section 2); absent
-  is the 3-axis mill. It is kept and edited, and nothing reads it yet: no A word is written.
+  is the 3-axis mill. With it the mill takes round stock (`kind: 'round'`, `diameter`, `length`
+  out of the jaws): X0 its left end, Y0 Z0 on the axis, A0 where the operator set it
+  (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, and the clear
+  height above both). So far only `mill_drill` and `mill_spot` work on it, from above at A0, the
+  bar's top as their top; home is over the middle of the bar above the clear height. Round stock
+  without a rotary is `ROTARY_NOT_SET`, a rotary on a lathe `ROTARY_LATHE`, a rotary job with
+  other setups `ROTARY_SETUPS`.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).
 - **Program** (`cam/src/program.ts`): moves (rapid, feed, arc in the XY plane on the mill or
   the ZX plane on the lathe, and thread: a spindle-synchronised G33 pass along Z) grouped by operation. Every
-  consumer reads this one IR.
+  consumer reads this one IR. A rapid may carry `a`, the angle of A it turns the part to (absent:
+  it stays); a turn is a rapid alone, `to` where the tool is. `walk` yields the angle each move
+  starts at (0 at the start); the planner times a turn at the rotary's rate and acceleration; the
+  emitter writes it as `G0 A…` alone, says the angle again after rising to home at the start
+  and at each tool change, and lints a rotary job's text with its rotary.
 - **Material model** (`cam/src/sim.ts`): lathe = outer and bore radius per 0.05 mm slice of Z;
-  mill = a height map. Fast enough to rerun on every edit and while scrubbing.
+  mill = a height map; round stock = `RotaryMaterial`, a height map per angle of A started from
+  the bar (cuts at one angle are not yet seen at another: the careful side). Fast enough to rerun
+  on every edit and while scrubbing.
 - **Materials** (`cam/src/materials.ts`, `feeds.ts`): a small table of conservative hobby-machine
   cutting data per workpiece material and kind of cut, for HSS and carbide; `cuttingData(tool,
   material)` fills in what the tool does not set, `cutting()` turns it into rpm and mm/min for an
   operation (no G96/G95: the speed is set for the largest diameter the operation cuts; kept under
   the spindle's and the chuck's maximum).
-- **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging.
+- **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging;
+  on a rotary job the rotary's chuck (`ROTARY_CHUCK`: the tool, a cylinder from its tip up,
+  inside the chuck's cylinder on any move), a turn of A with the tool inside the swing of the
+  bar or the chuck plus the clearance (`INDEX_LOW`), and a turn that is not a rapid alone
+  (`INDEX_MOVES`).
   Errors block the agent from finishing (fix budget 4), the G-code download (Job panel and
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and

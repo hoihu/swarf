@@ -27,6 +27,8 @@
         for (const q of l) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
         paths.push('M' + l.map((q) => `${q.x.toFixed(2)} ${(-q.y).toFixed(2)}`).join('L'));
       }
+    } else if (st.kind === 'round') {
+      x0 = 0; x1 = st.length; y0 = -st.diameter / 2; y1 = st.diameter / 2;
     } else {
       const r = st.diameter / 2;
       x0 = st.front - st.stickout - 14; x1 = Math.max(st.front, 0) + 4; y0 = -r - 3; y1 = r + 3;
@@ -112,7 +114,7 @@
               <rect class="clamp" x={Math.min(o.x0, o.x1)} y={-Math.max(o.y0, o.y1)} width={Math.abs(o.x1 - o.x0)} height={Math.abs(o.y1 - o.y0)} stroke-width={pg.drawing.u} />
               <text class="tag" x={(o.x0 + o.x1) / 2} y={-(o.y0 + o.y1) / 2} font-size={pg.drawing.u * 11} text-anchor="middle" dominant-baseline="central">{o.name}</text>
             {/each}
-          {:else}
+          {:else if pg.job.stock.kind === 'bar'}
             {@const r = pg.job.stock.diameter / 2}
             {@const jaws = pg.job.stock.front - pg.job.stock.stickout}
             <rect class="clamp" x={jaws - 12} y={-r - 2.5} width="12" height={2 * r + 5} stroke-width={pg.drawing.u} />

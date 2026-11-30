@@ -71,8 +71,11 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
     return all;
   }
   const op = given as Centred<MillOp>;
-  if (job.stock.kind !== 'block') throw new CamError('mill operation needs block stock');
   const stock = job.stock;
+  if (stock.kind === 'bar') throw new CamError('mill operation needs block stock');
+  // round stock in the rotary: holes from above at A0 for now (the top is the bar's, on the axis)
+  if (stock.kind === 'round' && op.type !== 'mill_drill' && op.type !== 'mill_spot') throw new CamError(`${op.type} does not work on round stock yet: only mill_drill and mill_spot do`);
+  const top = stock.kind === 'block' ? stock.top : stock.diameter / 2;
   const safeZ = millSafeZ(job);
   const d = tool.diameter;
   if (!d) throw new CamError(`tool T${tool.id} has no diameter`);
@@ -90,7 +93,7 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
     rapid(x, y, safeZ);
     if (zTop + 1 < safeZ) rapid(x, y, zTop + 1);
   };
-  const zTopOf = (o: { zTop?: number | undefined }) => o.zTop ?? ctx.faced ?? stock.top;
+  const zTopOf = (o: { zTop?: number | undefined }) => o.zTop ?? ctx.faced ?? top;
 
   /**
    * From (ax, ay, zFrom) down to zTo, zigzagging along a→b at the ramp angle; ends at a.
@@ -369,6 +372,7 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
 
   switch (op.type) {
     case 'mill_face': {
+      if (stock.kind !== 'block') throw new CamError('mill_face needs block stock');
       const fromZ = op.fromZ ?? stock.top;
       if (op.z > fromZ + 1e-9) throw new CamError(`face Z${op.z} is above the material top Z${fromZ}`);
       const step = op.stepDown ?? Math.min(ctx.cut.doc, 1);

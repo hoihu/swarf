@@ -53,7 +53,10 @@ Do not break these; they are what makes the tool safe to point at a machine.
   the safe plane, or inside material the same operation just removed. (ARCHITECTURE, Operations.)
 - **Lathe X is a radius internally**; the emitter writes diameters (G7), or radii (G8) with
   `xMode: 'radius'`. (ARCHITECTURE, Job.)
-- **Mill X0 Y0 is the stock's front-left corner, Z0 the top after facing.** (ARCHITECTURE, Job.)
+- **Mill X0 Y0 is the stock's front-left corner, Z0 the top after facing.** Rotary (round stock
+  in the chuck): X0 is the bar's left end, Y0 and Z0 on the axis of rotation, A0 where the
+  operator set it; A turns only on a G0 of its own, at or above the clear height.
+  (ARCHITECTURE, Job; docs/4th-axis-plan.md section 2.)
 - **Check errors block** the agent from finishing, the G-code download, `save_gcode` and
   **Run program**. (ARCHITECTURE, Checks; README "Safety", "Claude Code in the terminal drives
   the app".) Never weaken, skip or bypass a check to make a test pass; fix the cause.

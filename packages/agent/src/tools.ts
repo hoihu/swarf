@@ -75,8 +75,9 @@ export const AskUser = z.object({
   options: z.array(z.string()).min(2).max(5),
 });
 
+// (round stock in a rotary is not offered to the model yet: that comes with what the prompt says of it)
 const SetStockInput = z.object({
-  stock: Stock.optional().describe('The raw stock (leave out to change only the material)'),
+  stock: z.discriminatedUnion('kind', [Stock.options[0], Stock.options[1]]).optional().describe('The raw stock (leave out to change only the material)'),
   workMaterial: MaterialId.optional().describe('Workpiece material class: sets speeds, feeds and depth per pass'),
   material: z.string().optional().describe('The grade or notes as the user said it, e.g. "6082", "C45", "POM"'),
   notes: z.string().optional().describe('How the work is held and what to remember at the machine, as the user said it; printed on the setup sheet'),

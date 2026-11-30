@@ -13,7 +13,7 @@ import type { Diagnostic } from './diagnostic.ts';
 import type { MachineKind, Rotary } from './schema.ts';
 
 /** What the lint is told about the rotary: its letter, the Z it turns at or above, its travel. */
-type LintRotary = Pick<Rotary, 'letter' | 'travel'> & { clear: number };
+export type LintRotary = Pick<Rotary, 'letter' | 'travel'> & { clear: number };
 
 type LintError = Diagnostic & { severity: 'error'; line: number };
 
