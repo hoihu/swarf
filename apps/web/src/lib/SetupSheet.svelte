@@ -114,6 +114,8 @@
               <rect class="clamp" x={Math.min(o.x0, o.x1)} y={-Math.max(o.y0, o.y1)} width={Math.abs(o.x1 - o.x0)} height={Math.abs(o.y1 - o.y0)} stroke-width={pg.drawing.u} />
               <text class="tag" x={(o.x0 + o.x1) / 2} y={-(o.y0 + o.y1) / 2} font-size={pg.drawing.u * 11} text-anchor="middle" dominant-baseline="central">{o.name}</text>
             {/each}
+          {:else if pg.job.stock.kind === 'round'}
+            <rect class="stock" x="0" y={-pg.job.stock.diameter / 2} width={pg.job.stock.length} height={pg.job.stock.diameter} stroke-width={pg.drawing.u * 1.6} />
           {:else if pg.job.stock.kind === 'bar'}
             {@const r = pg.job.stock.diameter / 2}
             {@const jaws = pg.job.stock.front - pg.job.stock.stickout}

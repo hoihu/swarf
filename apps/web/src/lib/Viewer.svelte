@@ -2,8 +2,8 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
-  import { drawingLines, latheMesh, millMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, type PathGeometry } from './scene.ts';
+  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, rotaryOf, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
+  import { drawingLines, latheMesh, millMesh, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
   import { SURROUNDS, cover, makeSurround, type Surround } from './workshop/surround.ts';
@@ -92,6 +92,8 @@
   const lamp = new THREE.SpotLight(0xffd9a8, 0, 0, 0.6, 0.6, 0);
   lamp.castShadow = false;
   let material: LatheMaterial | MillMaterial | null = null;
+  /** Round stock in a rotary: drawn as simulate leaves it after each move (not cut on while playing). */
+  let rotary: RotaryMaterial | null = null;
   const partMaterials = new Map<string, THREE.MeshStandardMaterial>();
   let lastTime = 0;
   let liveAt = '';
@@ -455,7 +457,7 @@ float freshCut() {
   /** The part as the program leaves it after `at` moves (and, while playing, cut on to where the tool is). */
   function buildPart(): void {
     const m = simulate(job, program, at, { walls: true }).material;
-    // (round stock in a rotary: its part is drawn from A4b on)
+    rotary = m instanceof RotaryMaterial ? m : null;
     material = m instanceof RotaryMaterial ? null : m;
     way = null; // sampled at the new material's step
     cutClock = at > 0 ? ends[at - 1]! : 0;
@@ -474,7 +476,8 @@ float freshCut() {
     else if (material instanceof MillMaterial) {
       noteHeat(material);
       part = millMesh(material, metal);
-    } else part = null;
+    } else if (rotary) part = roundMesh(rotary, metal);
+    else part = null;
     // only the mill material has the times (the lathe's part never glows)
     heatU.uGlow.value = look.glow && material instanceof MillMaterial && heatU.uHeat.value ? 1 : 0;
     // the part is rebuilt at every step of the program: one material for all of them (a new one
@@ -522,6 +525,13 @@ float freshCut() {
       fixture = chuck;
       world.add(chuck);
       stage = bedMesh(s.front - s.stickout - Math.max(20, d * 0.35) - 10, s.front + 60, -Math.max(s.diameter * 1.1, d / 2 + 12), Math.max(60, s.diameter * 2.4));
+    } else {
+      // round stock: the rotary's chuck at the jaw end (no table: its height under the axis is not known)
+      const rot = rotaryOf(job);
+      if (rot) {
+        fixture = rotaryChuck(rot.chuck);
+        world.add(fixture);
+      }
     }
     if (stage) {
       stage.visible = !overlay;
