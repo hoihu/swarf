@@ -115,6 +115,13 @@ stop, feed override, unlock, home and a command line. It refuses to start while 
 errors or the controller is not idle. The protocol logic lives in `packages/grbl` and is tested
 against a pretend controller.
 
+`packages/grbl` also has a client for [ncSender](https://github.com/siganberg/ncSender)'s REST API
+(port 8090 on the LAN): it checks that ncSender answers and has a controller connected, hands it a
+whole program (`load-temp`, not saved in its library), starts only what it loaded itself, holds,
+resumes, stops, sends a command and polls the machine and job state. A lost link is reported as
+such, never as the job having stopped. The Machine tab does not use it yet. ncSender has no
+authentication: anyone on the network can start or stop a job through it.
+
 - **Tool changes.** The way to the tool-change position (straight up to a travel height above
   the rapids and above every known obstacle, then to X0 Y0; on the lathe along Z away from the
   chuck, then out) is part of the program: checked and shown like every other move. There the

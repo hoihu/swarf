@@ -4,7 +4,7 @@
 apps/web          Svelte 5 + Vite + three.js: job panel, 3D preview, chat, Machine mode, simulated workshop
 packages/agent    agent loop, tools, prompt, providers (ported from 4k7), MCP tool definitions
 packages/cam      job model, operations, toolpath IR, material model, checks, G-code
-packages/grbl     grbl/grblHAL status parsing, character-counting streamer, simulated controller
+packages/grbl     grbl/grblHAL status parsing, character-counting streamer, simulated controller, ncSender REST client
 tools/server      local relay: MCP server for Claude Code, coding-agent CLI harnesses for the chat
 ```
 
