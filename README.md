@@ -166,7 +166,7 @@ After every assistant turn the chat shows what changed (operations added, change
 **Keep** and **Revert this turn**.
 
 No machine at hand: **Connect a simulated mill/lathe** runs a pretend grblHAL in the browser that
-moves in real time, reports MPos and WCO, spindle and probe input, and jogs (`packages/grbl/src/sim.ts`). The feed override (10–200 %) and the rapid override (100, 50 or 25 %) slow it down as they would a real one; **The simulator runs** (beside it, also while a program runs) makes it 2 to 20 times as fast as real time, to see a long program through. On
+moves in real time, reports MPos and WCO, spindle and probe input, and jogs (`packages/grbl/src/sim.ts`). It can also be built with a rotary fourth axis A (reported beside X Y Z, turning at its own rate, never wrapping at 360°; the app does not use it yet); with three axes it refuses a line with an A word. The feed override (10–200 %) and the rapid override (100, 50 or 25 %) slow it down as they would a real one; **The simulator runs** (beside it, also while a program runs) makes it 2 to 20 times as fast as real time, to see a long program through. On
 the simulated mill you choose what is on the table: the block alone, two steel blocks beside it,
 low edge clamps against a stop, strap clamps across its ends (step blocks, T-bolts and nuts
 standing 36 mm above the top) or a machine vise, drawn in the preview while the simulator is connected (they move with the work

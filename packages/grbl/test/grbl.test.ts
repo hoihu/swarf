@@ -457,3 +457,73 @@ describe('work offsets (simulated controller)', () => {
     await sim.close();
   });
 });
+
+describe('a fourth axis A', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('the three-axis simulator answers a line with an A word with an error, and does not move', async () => {
+    const sim = new SimGrbl({ speed: 300 });
+    const s = new Streamer(sim, {}, { pollMs: 5 });
+    await wait(20);
+    expect((await s.request('G0 A90')).ok).toBe(false);
+    expect((await s.request('G0 X1 A90')).ok).toBe(false);
+    expect((await s.request('G10 L20 P1 A0')).ok).toBe(false);
+    expect((await s.request('$J=G91 A10 F1000')).ok).toBe(false);
+    await wait(30);
+    expect(sim.pos).toEqual([0, 0, 0]);
+    await s.close();
+    await sim.close();
+  });
+
+  it('a four-number status parses, A beside the three; a three-number one exactly as before', () => {
+    const r = parseStatus('<Idle|MPos:10.000,5.000,-2.000,90.000|FS:0,0|WCO:2.000,1.000,-1.000,30.000>')!;
+    expect(r.status).toMatchObject({ mpos: [10, 5, -2], wpos: [8, 4, -1], mposA: 90, wposA: 60 });
+    expect(parseStatus('<Idle|MPos:3.000,1.000,0.000,45.000|FS:0,0>', r.wco)!.status).toMatchObject({ wpos: [1, 0, 1], wposA: 15 });
+    expect(parseStatus('<Idle|WPos:1.000,2.000,3.000,-400.000>')!.status).toMatchObject({ wpos: [1, 2, 3], wposA: -400 });
+    const three = parseStatus('<Run|MPos:10.000,5.000,-2.000|FS:500,8000|WCO:2.000,1.000,-1.000>')!;
+    expect(three.status).toEqual({ state: 'Run', mpos: [10, 5, -2], wpos: [8, 4, -1], feed: 500, spindle: 8000 });
+    expect(three.wco).toEqual([2, 1, -1]);
+    expect(classify('[PRB:1.000,2.000,3.000:1]').incoming).toEqual({ kind: 'probe', probe: { mpos: [1, 2, 3], ok: true } });
+    expect(classify('[PRB:1.000,2.000,3.000,45.000:1]').incoming).toEqual({ kind: 'probe', probe: { mpos: [1, 2, 3], a: 45, ok: true } });
+  });
+
+  it('reads the axes from [AXS:4:XYZA] in $I', () => {
+    const g = new FakeGrbl(1024);
+    const s = new Streamer(g, {}, { pollMs: 0 });
+    expect(s.axes).toBeNull();
+    g.emit('[AXS:4:XYZA]\r\nok\r\n');
+    void s.close();
+    expect(s.axes).toBe('XYZA');
+  });
+
+  it('the four-axis simulator turns A at its rate, reports it, sets its zero with G10 L20 and does not wrap at 360', async () => {
+    const sim = new SimGrbl({ axes: 4, aRate: 36000, speed: 10 });
+    const s = new Streamer(sim, {}, { pollMs: 5 });
+    await s.send('$I');
+    await wait(20);
+    expect(s.axes).toBe('XYZA');
+    // 360° at 36000°/min is 0.6 s, at ten times real time 60 ms: under way after 30 ms, there after 150
+    await s.request('G0 A360');
+    await wait(30);
+    expect(sim.a).toBeGreaterThan(30);
+    expect(sim.a).toBeLessThan(330);
+    await wait(120);
+    expect(sim.a).toBe(360);
+    await wait(20);
+    expect(s.last?.mposA).toBe(360);
+    // zero here: the work A reads 0, the machine stays at 360, nothing moves
+    await s.request('G10 L20 P1 A0');
+    expect(sim.wcoA).toBe(360);
+    expect(sim.a).toBe(360);
+    await s.request('G0 A400');
+    await wait(150);
+    expect(sim.a).toBe(760);
+    expect(s.last?.wposA).toBe(400);
+    expect(s.last?.mposA).toBe(760);
+    expect(s.last?.wpos).toEqual([0, 0, 0]);
+    await s.request('G10 L2 P1 A10');
+    expect(sim.wcoA).toBe(10);
+    await s.close();
+    await sim.close();
+  });
+});

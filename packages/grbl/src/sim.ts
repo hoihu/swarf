@@ -10,6 +10,10 @@
  *
  * Not modelled: acceleration, arcs as arcs (G2/G3 go straight to their end point), limits.
  * Lathe mode: X in reports and words is a diameter (G7), as swarf assumes grblHAL reports it.
+ *
+ * Four axes (`axes: 4`): a rotary A in degrees, in G0/G1, $J=, G10 L2/L20, four numbers in MPos,
+ * WCO, PRB and $#, [AXS:4:XYZA] in $I; A turns at most at `aRate` and never wraps. With three
+ * axes a line with an A word is refused (error 20).
  */
 import { RT, type Transport } from './streamer.ts';
 
@@ -29,11 +33,17 @@ export interface SimOptions {
   /** Speed-up factor for tests (1 = real time). */
   speed?: number;
   rxBuffer?: number;
+  /** 4: a rotary axis A (degrees). Default 3. */
+  axes?: 3 | 4;
+  /** A's top rate, degrees/min (its rapid; a feed move of A alone goes at F up to this). */
+  aRate?: number;
 }
 
 type V3 = [number, number, number];
 interface Motion {
   to: V3;
+  /** Where A ends, degrees (machine). */
+  a: number;
   /** mm/min */
   f: number;
   jog: boolean;
@@ -57,6 +67,11 @@ export class SimGrbl implements Transport {
   /** Machine position; X is a radius on the lathe. */
   pos: V3;
   wco: V3;
+  readonly axes: 3 | 4;
+  /** A's machine position and work offset, degrees (four axes only). */
+  a = 0;
+  wcoA = 0;
+  #aRate: number;
   #cb: (t: string) => void = () => {};
   #queue: (Motion | 'M0')[] = [];
   #hold = false;
@@ -89,6 +104,8 @@ export class SimGrbl implements Transport {
     this.pos = [...(o.mpos ?? [0, 0, 0])] as V3;
     this.wco = [...(o.wco ?? [0, 0, 0])] as V3;
     this.#rapid = o.rapid ?? 3000;
+    this.axes = o.axes ?? 3;
+    this.#aRate = o.aRate ?? 3600;
     this.#speed = o.speed ?? 1;
     this.#rx = o.rxBuffer ?? 1024;
     this.#timer = setInterval(() => this.#tick(), 10);
@@ -206,10 +223,15 @@ export class SimGrbl implements Transport {
   }
 
   #report(): string {
-    const x = (v: V3): string => [this.lathe ? v[0] * 2 : v[0], v[1], v[2]].map(fmt).join(',');
+    const x = (v: V3, a: number): string => this.#nums(v, a);
     const pins = this.contact(this.pos) ? '|Pn:P' : '';
     const acc = this.flood || this.mist ? `|A:${this.flood ? 'F' : ''}${this.mist ? 'M' : ''}` : '';
-    return `<${this.state}|MPos:${x(this.pos)}|FS:${this.#moving()},${Math.round((this.spindle * this.spindleOverride) / 100)}|WCO:${x(this.wco)}|Ov:${this.feedOverride},${this.rapidOverride},${this.spindleOverride}${pins}${acc}>`;
+    return `<${this.state}|MPos:${x(this.pos, this.a)}|FS:${this.#moving()},${Math.round((this.spindle * this.spindleOverride) / 100)}|WCO:${x(this.wco, this.wcoA)}|Ov:${this.feedOverride},${this.rapidOverride},${this.spindleOverride}${pins}${acc}>`;
+  }
+
+  /** A position as grbl writes it: X (a diameter on the lathe) Y Z, and A with four axes. */
+  #nums(v: V3, a: number): string {
+    return [this.lathe ? v[0] * 2 : v[0], v[1], v[2], ...(this.axes === 4 ? [a] : [])].map(fmt).join(',');
   }
 
   /** One line: the reply ('ok', 'error:n' or the answer of a $ command); null while a probe runs (answered when it ends). */
@@ -219,8 +241,8 @@ export class SimGrbl implements Transport {
       return '[MSG:Caution: Unlocked]\r\nok';
     }
     if (this.#alarm && !line.startsWith('$')) return 'error:9';
-    if (line === '$I') return '[VER:1.1f.20260101:simulated]\r\n[OPT:VNL,35,' + this.#rx + ']\r\nok';
-    if (line === '$#') return `[G54:${[this.lathe ? this.wco[0] * 2 : this.wco[0], this.wco[1], this.wco[2]].map(fmt).join(',')}]\r\nok`;
+    if (line === '$I') return '[VER:1.1f.20260101:simulated]\r\n[OPT:VNL,35,' + this.#rx + ']\r\n' + (this.axes === 4 ? '[AXS:4:XYZA]\r\n' : '') + 'ok';
+    if (line === '$#') return `[G54:${this.#nums(this.wco, this.wcoA)}]\r\nok`;
     if (line.startsWith('$J=')) return this.#gcode(line.slice(3), true);
     if (line.startsWith('$')) return 'ok';
     return this.#gcode(line, false);
@@ -237,6 +259,7 @@ export class SimGrbl implements Transport {
     let g10 = false;
     let L = 0;
     const axes: Partial<Record<'X' | 'Y' | 'Z', number>> = {};
+    let a: number | null = null;
     let f: number | null = null;
     let m0 = false;
     let probe: Motion['probe'] | null = null;
@@ -262,22 +285,27 @@ export class SimGrbl implements Transport {
         else if (w.v === 10) g10 = true;
       } else if (w.l === 'L') L = w.v;
       else if (w.l === 'X' || w.l === 'Y' || w.l === 'Z') axes[w.l] = w.l === 'X' && this.lathe ? w.v / 2 : w.v;
-      else if (w.l === 'F') f = w.v;
+      else if (w.l === 'A') {
+        // a three-axis grbl has no A: unsupported (the exact code a real one gives is still to be read)
+        if (this.axes === 3) return 'error:20';
+        a = w.v;
+      } else if (w.l === 'F') f = w.v;
       else if (w.l === 'M' && (w.v === 0 || w.v === 1)) m0 = true;
     }
     if (jog && spin !== null) return 'error:16';
     if (spin !== null) {
       // in step with the moves: when those queued before it are done
       const rpm = spin ? this.#s : 0;
-      this.#queue.push({ to: this.#end(), f: 1, jog: false, then: () => (this.spindle = rpm) });
+      this.#queue.push({ to: this.#end(), a: this.#endA(), f: 1, jog: false, then: () => (this.spindle = rpm) });
     }
     if (g10) {
       // G10 L2 P1: the work offset itself (machine coordinates); L20 P1: so that here reads the given values
       if (L !== 2 && L !== 20) return 'error:20';
       const end = this.#end();
-      (['X', 'Y', 'Z'] as const).forEach((a, i) => {
-        if (axes[a] !== undefined) this.wco[i] = L === 2 ? axes[a]! : end[i]! - axes[a]!;
+      (['X', 'Y', 'Z'] as const).forEach((l, i) => {
+        if (axes[l] !== undefined) this.wco[i] = L === 2 ? axes[l]! : end[i]! - axes[l]!;
       });
+      if (a !== null) this.wcoA = L === 2 ? a : this.#endA() - a;
       return 'ok';
     }
     if (!jog) {
@@ -289,7 +317,7 @@ export class SimGrbl implements Transport {
       this.#queue.push('M0');
       return 'ok';
     }
-    if (!Object.keys(axes).length) return probe ? 'error:26' : 'ok';
+    if (!Object.keys(axes).length && a === null) return probe ? 'error:26' : 'ok';
     if ((jog || probe) && f === null && !this.#feed) return 'error:22';
     if (jog && f === null) return 'error:22';
     const from = this.#end();
@@ -299,24 +327,26 @@ export class SimGrbl implements Transport {
       if (v === undefined) return;
       to[i] = !absolute ? from[i]! + v : machineCoords ? v : v + this.wco[i]!;
     });
+    const fromA = this.#endA();
+    const toA = a === null ? fromA : !absolute ? fromA + a : machineCoords ? a : a + this.wcoA;
     if (probe) {
       // already touching (or not, for .4/.5) before moving: an alarm for every variant, as grbl does
       if (this.contact(this.#end()) === probe.towards) {
         this.#alarm = true;
         return 'ALARM:4';
       }
-      this.#queue.push({ to, f: f ?? this.#feed, jog: false, probe });
+      this.#queue.push({ to, a: fromA, f: f ?? this.#feed, jog: false, probe });
       return null;
     }
     const rapid = !jog && (motion ?? this.#motion) === 0;
     const speed = jog ? f! : rapid ? this.#rapid : this.#feed;
-    this.#queue.push({ to, f: speed, jog, rapid });
+    this.#queue.push({ to, a: toA, f: speed, jog, rapid });
     return 'ok';
   }
 
   #prb(ok: boolean): string {
     const p = this.pos;
-    return `[PRB:${[this.lathe ? p[0] * 2 : p[0], p[1], p[2]].map(fmt).join(',')}:${ok ? 1 : 0}]`;
+    return `[PRB:${this.#nums(p, this.a)}:${ok ? 1 : 0}]`;
   }
 
   /** A probing move ended (touched, or reached its end): report, answer the line, go on with the held ones. */
@@ -354,6 +384,15 @@ export class SimGrbl implements Transport {
     return [...this.pos] as V3;
   }
 
+  /** Where A ends after the queued motion (machine, degrees). */
+  #endA(): number {
+    for (let i = this.#queue.length - 1; i >= 0; i--) {
+      const m = this.#queue[i]!;
+      if (m !== 'M0') return m.a;
+    }
+    return this.a;
+  }
+
   #tick(): void {
     const now = Date.now();
     let dt = ((now - this.#last) / 60000) * this.#speed; // minutes
@@ -370,10 +409,6 @@ export class SimGrbl implements Transport {
       const f = this.#rate(m);
       // no more than half a millimetre at a time where someone watches the way
       const step = this.onStep ? Math.min(f * dt, 0.5) : f * dt;
-      if (this.onStep && !m.probe) {
-        const go = Math.min(step, len);
-        this.onStep(len > 1e-12 ? (this.pos.map((v, i) => v + (d[i]! * go) / len) as V3) : this.pos, { jog: m.jog, probe: false, rapid: !!m.rapid });
-      }
       if (m.probe) {
         // move, and find where along this step the input changed (to a micrometre)
         const from = this.pos;
@@ -400,14 +435,21 @@ export class SimGrbl implements Transport {
         dt = 0;
         continue;
       }
-      if (step >= len) {
+      // the move takes as long as its slower part: X Y Z at the rate, or A at its own (a feed of A at F up to it)
+      const da = m.a - this.a;
+      const time = Math.max(len / f, Math.abs(da) / (m.rapid || m.jog ? this.#aRate : Math.min(f, this.#aRate)));
+      const go = time > 0 ? Math.min(1, (len > 0 ? step / len : Infinity), dt / time) : 1;
+      if (this.onStep) this.onStep(this.pos.map((v, i) => v + d[i]! * go) as V3, { jog: m.jog, probe: false, rapid: !!m.rapid });
+      if (go >= 1) {
         this.pos = [...m.to] as V3;
+        this.a = m.a;
         this.#queue.shift();
         m.then?.();
-        dt -= len / f;
+        dt -= time;
       } else {
-        this.pos = this.pos.map((v, i) => v + (d[i]! * step) / len) as V3;
-        dt -= step / f;
+        this.pos = this.pos.map((v, i) => v + d[i]! * go) as V3;
+        this.a += da * go;
+        dt -= go * time;
       }
     }
   }
