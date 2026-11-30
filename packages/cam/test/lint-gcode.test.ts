@@ -85,4 +85,47 @@ describe('lintGcode', () => {
     expect(codes(HEAD + 'S1000 M3\nM30\n')).toEqual(['SPINDLE_ON_AT_END@4']);
     expect(codes(HEAD + 'M5\nM2\nG0 Z5\n')).toEqual(['MOTION_AFTER_END@5']);
   });
+
+  describe('with a rotary', () => {
+    const rotary = { letter: 'A' as const, clear: 30, travel: { min: -10, max: 270 } };
+    const MILL = 'G21 G90 G94 G54\nG17\nS6000 M3\n';
+    const at = (text: string, opt: Parameters<typeof lintGcode>[2] = { rotary }) =>
+      lintGcode(MILL + text + END, 'mill', opt).map((d) => `${d.code}@${d.line}`);
+    // an indexed program: up to the clear height, turn, drill at the angle, up, turn again
+    const INDEXED = 'G0 Z30\nG0 A90\nG0 X10 Y0\nG0 Z12\nG1 Z5 F100\nG0 Z30\nG0 A180\nX20\nZ12\nG1 Z5\nG0 Z40\nA0\n';
+
+    it('passes an indexed program', () => {
+      expect(at(INDEXED)).toEqual([]);
+      expect(at(INDEXED, { rotary: { ...rotary, travel: 'continuous' } })).toEqual([]);
+    });
+
+    it('keeps an A word, or another rotary letter, outside the subset', () => {
+      expect(at('G0 Z30\nG0 A90\n', {})).toEqual(['UNSUPPORTED@5']);
+      expect(codes(MILL + 'G0 Z30\nG0 A90\n' + END, 'mill')).toEqual(['UNSUPPORTED@5']);
+      expect(at('G0 Z30\nG0 B90\n')).toEqual(['UNSUPPORTED@5']);
+      expect(at('G0 Z30\nG0 B90\n', { rotary: { ...rotary, letter: 'B' } })).toEqual([]);
+    });
+
+    it('wants A alone on a G0', () => {
+      expect(at('G0 Z30\nG0 X5 A90\n')).toEqual(['A_WITH_AXES@5']);
+      expect(at('G0 Z30\nA90 Z35\n')).toEqual(['A_WITH_AXES@5']);
+      expect(at('G0 Z30 A90\nG1 A100 F100\n')).toEqual(['A_WITH_AXES@4', 'A_WITH_AXES@5']);
+      expect(at('G0 Z30 A90\nG1 Z20 F100\nA100\n')).toEqual(['A_WITH_AXES@4', 'A_WITH_AXES@6']);
+    });
+
+    it('wants Z known and at the clear height before A turns', () => {
+      expect(at('G0 A90\n')).toEqual(['A_LOW@4']);
+      expect(at('G0 Z29.9\nG0 A90\n')).toEqual(['A_LOW@5']);
+      expect(at('G0 Z30\nG0 A90\nM0\nS6000 M3\nG0 A0\n')).toEqual(['A_LOW@8']);
+    });
+
+    it('wants A said before a cut, and again after an M0', () => {
+      expect(at('G0 X10 Y0 Z12\nG1 Z5 F100\n')).toEqual(['A_UNKNOWN@5']);
+      expect(at('G0 Z30\nG0 A90\nM0\nS6000 M3\nG0 X10 Y0 Z12\nG1 Z5 F100\n')).toEqual(['A_UNKNOWN@9']);
+    });
+
+    it('wants every angle inside the travel', () => {
+      expect(at('G0 Z30\nG0 A-10.001\nA270\nA271\n')).toEqual(['A_RANGE@5', 'A_RANGE@7']);
+    });
+  });
 });

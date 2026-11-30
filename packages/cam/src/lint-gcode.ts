@@ -6,9 +6,14 @@
  * writes, and an end with M5 and M30 (or M2) and no motion after it. Geometric rules: arcs whose
  * end lies on the circle their start and centre give, G33 passes that move along Z only, and on
  * the mill no sideways rapid below a height the program already rapided up to since its last cut.
+ * Given a rotary (indexed work), its letter is read too: alone on a G0, at the clear height, within
+ * the travel, and said before the first cut and again after every M0. Without it, A stays outside.
  */
 import type { Diagnostic } from './diagnostic.ts';
-import type { MachineKind } from './schema.ts';
+import type { MachineKind, Rotary } from './schema.ts';
+
+/** What the lint is told about the rotary: its letter, the Z it turns at or above, its travel. */
+type LintRotary = Pick<Rotary, 'letter' | 'travel'> & { clear: number };
 
 type LintError = Diagnostic & { severity: 'error'; line: number };
 
@@ -49,7 +54,9 @@ export function words(line: string): { l: string; v: string }[] {
   return [...uncommented(line).matchAll(WORD)].map((m) => ({ l: m[1]!, v: m[2]! }));
 }
 
-export function lintGcode(text: string, kind: MachineKind): LintError[] {
+export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintRotary } = {}): LintError[] {
+  const rot = opt.rotary;
+  const letters = LETTERS[kind] + (rot?.letter ?? '');
   const out: LintError[] = [];
   const err = (line: number, code: string, message: string) => out.push({ severity: 'error', code, line, message });
   const seen = new Set<string>();
@@ -64,6 +71,7 @@ export function lintGcode(text: string, kind: MachineKind): LintError[] {
   // where the tool is (NaN: not known, as at the start and after the M0 of a tool change)
   const at = { X: NaN, Y: NaN, Z: NaN };
   let top = -Infinity; // mill: the highest Z rapided to since the last cut
+  let aSaid = false; // the rotary's angle said since the start or the last M0
 
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -79,7 +87,7 @@ export function lintGcode(text: string, kind: MachineKind): LintError[] {
     const g: string[] = [];
     const m: string[] = [];
     for (const w of words(code)) {
-      if (!LETTERS[kind].includes(w.l)) err(ln, 'UNSUPPORTED', `${w.l}${w.v} is outside the subset swarf writes for the ${kind}`);
+      if (!letters.includes(w.l)) err(ln, 'UNSUPPORTED', `${w.l}${w.v} is outside the subset swarf writes for the ${kind}`);
       else if (w.l === 'G') {
         const c = String(Number(w.v));
         if (SUBSET_G[kind].has(c)) g.push(c);
@@ -98,7 +106,8 @@ export function lintGcode(text: string, kind: MachineKind): LintError[] {
     // the motion mode of this line (modal: axis words alone repeat the last one)
     const mg = g.filter((c) => MOTION.has(c)).at(-1);
     if (mg !== undefined) motion = mg;
-    const moves = mg !== undefined || 'X' in val || 'Y' in val || 'Z' in val;
+    const turns = rot !== undefined && rot.letter in val;
+    const moves = mg !== undefined || 'X' in val || 'Y' in val || 'Z' in val || turns;
 
     if (ended && moves) err(ln, 'MOTION_AFTER_END', `motion after the program end on line ${ended}`);
     if (moves && !modesChecked) {
@@ -116,6 +125,14 @@ export function lintGcode(text: string, kind: MachineKind): LintError[] {
         if (!(Number(val.K) > 0)) err(ln, 'NO_PITCH', 'G33 without a pitch K > 0 on the line');
       } else if (!(feed > 0)) err(ln, 'NO_FEED', `${what} with no feed F > 0 set`);
     }
+    if (turns) {
+      const a = val[rot.letter]!;
+      const axes = 'X' in val || 'Y' in val || 'Z' in val;
+      if (motion !== '0' || axes) err(ln, 'A_WITH_AXES', `${rot.letter}${a} must be alone on a G0 (indexed work)`);
+      else if (!(at.Z >= rot.clear)) err(ln, 'A_LOW', `${rot.letter} turns with Z ${Number.isNaN(at.Z) ? 'not known' : `at ${at.Z}`}, below the clear height Z${rot.clear}`);
+      if (rot.travel !== 'continuous' && !(a >= rot.travel.min && a <= rot.travel.max)) err(ln, 'A_RANGE', `${rot.letter}${a} is outside the travel ${rot.travel.min}…${rot.travel.max}`);
+      aSaid = true;
+    } else if (rot && moves && ['1', '2', '3'].includes(motion) && !aSaid) err(ln, 'A_UNKNOWN', `G${motion} cuts before ${rot.letter} is said (at the start or since the last M0)`);
     // the target, X as a radius on the lathe
     const to = { ...at };
     for (const a of ['X', 'Y', 'Z'] as const) if (val[a] !== undefined) to[a] = val[a] / (a === 'X' && dia ? 2 : 1);
@@ -144,6 +161,7 @@ export function lintGcode(text: string, kind: MachineKind): LintError[] {
     if (m.includes('0')) {
       at.X = at.Y = at.Z = NaN;
       top = -Infinity;
+      aSaid = false;
     }
     if (!ended && (m.includes('30') || m.includes('2'))) {
       ended = ln;
