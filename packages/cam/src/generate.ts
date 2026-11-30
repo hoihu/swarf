@@ -63,6 +63,15 @@ export function retract(from: Vec3, home: Vec3): Move[] {
 type CircleRef = { circles?: { shape: string; diameter: number } | undefined; pattern?: Extract<Operation, { type: 'mill_drill' }>['pattern'] };
 const patternLabel = (p: NonNullable<CircleRef['pattern']>) => (p.kind === 'circle' ? `${p.count} × on Ø${p.diameter}` : `${p.nx} × ${p.ny} grid`);
 const atCircles = (o: CircleRef) => (o.pattern ? `, ${patternLabel(o.pattern)}` : o.circles ? ` at the Ø${o.circles.diameter} circles of ${o.circles.shape}` : '');
+/** An angle taken round to 0 ≤ a < 360, three decimals. */
+const wrap = (a: number) => {
+  const r = Math.round((((a % 360) + 360) % 360) * 1000) / 1000;
+  return r === 360 ? 0 : r;
+};
+type Turned = { a?: number | undefined; around?: { count: number; start: number } | undefined };
+/** The angles an operation is done at on round stock, rising from 0 (none given: 0). */
+const anglesOf = (o: Turned) => (o.around ? Array.from({ length: o.around.count }, (_, i) => wrap(o.around!.start + (360 * i) / o.around!.count)).sort((p, q) => p - q) : [wrap(o.a ?? 0)]);
+const atAngles = (o: Turned) => (o.a !== undefined || o.around ? `, at ${anglesOf(o).map((a) => `${a}°`).join(', ')}` : '');
 const holeCount = (o: CircleRef & { points?: unknown[] | undefined }) => (o.pattern ? patternLabel(o.pattern) : o.circles ? `the Ø${o.circles.diameter} holes of ${o.circles.shape}` : `${o.points?.length ?? 0} hole(s)`);
 
 export function opLabel(op: Operation): string {
@@ -106,11 +115,11 @@ export function opLabel(op: Operation): string {
     case 'mill_pocket':
       return `Pocket ${op.shape} to Z${op.zBottom}`;
     case 'mill_drill':
-      return `Drill ${holeCount(op)} to Z${op.zBottom}`;
+      return `Drill ${holeCount(op)} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_slot':
       return `Slot ${op.width ?? 'tool'} wide, X${op.x0} Y${op.y0} to X${op.x1} Y${op.y1}, to Z${op.zBottom}`;
     case 'mill_spot':
-      return `Spot ${holeCount(op)} Ø${op.diameter}`;
+      return `Spot ${holeCount(op)} Ø${op.diameter}${atAngles(op)}`;
     case 'mill_chamfer':
       return `Chamfer ${op.size} mm, ${op.side === 'inside' ? 'inside ' : ''}${op.shape ?? (op.diameter !== undefined ? `Ø${op.diameter}` : `${op.w}×${op.h}`)}`;
     case 'mill_engrave':
@@ -172,6 +181,26 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
   }
 
   let at = program.home;
+  // a rotary job: the angle the part is at (A0 at the start), and the turns of A that reach another
+  const rot = rotaryOf(job);
+  let angle = 0;
+  const turn = (to: number): Move[] => {
+    const out: Move[] = [];
+    if (!rot || to === angle) return out;
+    // straight up to where nothing that turns can reach the tool, then A alone
+    if (at.z < rot.clear) out.push({ type: 'rapid', to: (at = v(at.x, at.y, rot.clear)) });
+    const r = job.machine.rotary!;
+    // the machine's positive way (written negated for top-to-front): arriving backwards, go 5° past and come on
+    const s = r.positive === 'top-to-front' ? -1 : 1;
+    if (r.approach === 'positive' && s * (to - angle) < 0) {
+      let past = s * to - 5;
+      if (r.travel !== 'continuous') past = Math.max(past, r.travel.min);
+      if (past < s * to) out.push({ type: 'rapid', to: at, a: s * past + 0 });
+    }
+    out.push({ type: 'rapid', to: at, a: to });
+    angle = to;
+    return out;
+  };
   // the job is one setup: a face earlier in it sets the top the operations after it start from
   let faced: number | undefined;
   for (const [i, raw] of ops.entries()) {
@@ -196,6 +225,17 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
       err('TOOL_TYPE', `T${tool.id} is a ${tool.type} tool; ${op.type} needs ${OP_TOOLS[op.type].join(' or ')}.`);
       continue;
     }
+    const turned = 'a' in op || 'around' in op ? (op as Turned) : {};
+    if (turned.a !== undefined || turned.around) {
+      if (!rot) {
+        err('OP_NEEDS_ROTARY', `${opLabel(op)}: an angle needs round stock in the rotary (4th axis); this job's stock is a ${job.stock.kind}.`);
+        continue;
+      }
+      if (turned.a !== undefined && turned.around) {
+        err('OP_INVALID', 'give either a (one angle) or around (n angles evenly round), not both.');
+        continue;
+      }
+    }
     const speedD = kind === 'lathe' ? latheSpeedDiameter(op as never, job, tool.diameter) : millSpeedDiameter(op, tool);
     const cut = cutting(tool, job.machine, speedD, { rpm: op.rpm, feed: op.feed }, job.workMaterial);
     if (thread) {
@@ -218,16 +258,25 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
       before.moves.push(...retract(at, program.home));
       at = program.home;
     }
+    // (an operation that fails is left out whole: where the tool and the part were stays as it was)
+    const before0 = { at, angle };
     try {
-      const ctx = { job, tool, cut, from: at, c: job.machine.clearance, faced, measure: i === k ? { part, dx } : undefined };
-      let moves = kind === 'lathe' ? generateLathe(op as never, ctx) : generateMill(op as never, ctx);
-      if (job.machine.arcTolerance > 0) moves = fitArcs(moves, at, job.machine.arcTolerance, 2000, kind === 'lathe' ? 'zx' : 'xy');
+      const moves: Move[] = [];
+      // the operation once at each of its angles (a job that does not turn: once, as it is)
+      for (const to of rot ? anglesOf(turned) : [null]) {
+        if (to !== null) moves.push(...turn(to));
+        const ctx = { job, tool, cut, from: at, c: job.machine.clearance, faced, measure: i === k ? { part, dx } : undefined };
+        let m = kind === 'lathe' ? generateLathe(op as never, ctx) : generateMill(op as never, ctx);
+        if (job.machine.arcTolerance > 0) m = fitArcs(m, at, job.machine.arcTolerance, 2000, kind === 'lathe' ? 'zx' : 'xy');
+        moves.push(...m);
+        if (m.length) at = m.at(-1)!.to;
+      }
       const label = i !== k ? opLabel(op) : part === 1 ? `${opLabel(op)}, to Ø${measure!.expected} for measuring` : `${opLabel(op)}, finish${dx ? ` (Ø ${dx > 0 ? '−' : '+'}${Math.abs(dx).toFixed(3)} as measured)` : ''}`;
       const seg: Segment = { opId, label, tool: tool.id, rpm: cut.rpm, moves };
       program.segments.push(seg);
-      if (moves.length) at = moves.at(-1)!.to;
       if (op.type === 'mill_face') faced = op.z;
     } catch (e) {
+      ({ at, angle } = before0);
       if (e instanceof CamError) err('OP_INVALID', e.message);
       else throw e;
     }

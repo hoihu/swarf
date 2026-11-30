@@ -121,6 +121,11 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
       else if (!rot || inRound(from, (tool?.diameter ?? 0) / 2, rot.bar, job.machine.clearance) || inRound(from, (tool?.diameter ?? 0) / 2, rot.chuck, job.machine.clearance))
         once({ severity: 'error', code: 'INDEX_LOW', message: `A turns to ${move.a}° with T${tool?.id} at ${fmt(from, false)}, ${rot ? `inside what turns with it: rise to Z${rot.clear} first` : 'but this job has no rotary'}.`, opId, move: index });
     }
+    // the angle as the machine is told it (negated for top-to-front), within the rotary's travel
+    const travel = job.machine.rotary?.travel;
+    const said = 'a' in move && move.a !== undefined ? (job.machine.rotary?.positive === 'top-to-front' ? -move.a : move.a) : undefined;
+    if (said !== undefined && travel && travel !== 'continuous' && (said < travel.min - 1e-9 || said > travel.max + 1e-9))
+      once({ severity: 'error', code: 'A_RANGE', message: `A turns to ${said}°, outside the rotary's travel ${travel.min}…${travel.max}°.`, opId, move: index });
     if (rot && tool) {
       const r = (tool.diameter ?? 0) / 2;
       const p = [from, ...pts].find((q) => inRound(q, r, rot.chuck));

@@ -1548,6 +1548,29 @@
          "type": "number",
          "exclusiveMinimum": 0
         },
+        "a": {
+         "description": "Round stock: the angle (degrees, A) the part is turned to for this operation; default 0",
+         "type": "number"
+        },
+        "around": {
+         "description": "Round stock: the operation again at count angles evenly round (instead of a)",
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 360
+          },
+          "start": {
+           "default": 0,
+           "description": "Degrees of the first",
+           "type": "number"
+          }
+         },
+         "required": [
+          "count"
+         ]
+        },
         "points": {
          "minItems": 1,
          "type": "array",
@@ -1830,6 +1853,29 @@
          "description": "Cutting feed override, mm/min",
          "type": "number",
          "exclusiveMinimum": 0
+        },
+        "a": {
+         "description": "Round stock: the angle (degrees, A) the part is turned to for this operation; default 0",
+         "type": "number"
+        },
+        "around": {
+         "description": "Round stock: the operation again at count angles evenly round (instead of a)",
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 360
+          },
+          "start": {
+           "default": 0,
+           "description": "Degrees of the first",
+           "type": "number"
+          }
+         },
+         "required": [
+          "count"
+         ]
         },
         "points": {
          "minItems": 1,

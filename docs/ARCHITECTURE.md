@@ -42,8 +42,14 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   is the 3-axis mill. With it the mill takes round stock (`kind: 'round'`, `diameter`, `length`
   out of the jaws): X0 its left end, Y0 Z0 on the axis, A0 where the operator set it
   (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, and the clear
-  height above both). So far only `mill_drill` and `mill_spot` work on it, from above at A0, the
-  bar's top as their top; home is over the middle of the bar above the clear height. Round stock
+  height above both). So far only `mill_drill` and `mill_spot` work on it, from above, the
+  bar's top as their top, at the angle `a` (default 0) or at `around.count` angles evenly round
+  from `around.start`, each taken into 0…360; home is over the middle of the bar above the clear
+  height. `generate` does the operation once per angle; before a new angle it rises straight up
+  to the clear height and adds the turn, and with `approach: 'positive'` a turn that would
+  arrive going backwards (in the machine's direction) goes 5° past first (not below the
+  travel's minimum). `a` or `around` on a job that is not one is `OP_NEEDS_ROTARY`; both at once
+  `OP_INVALID`; the label lists the angles. Round stock
   without a rotary is `ROTARY_NOT_SET`, a rotary on a lathe `ROTARY_LATHE`, a rotary job with
   other setups `ROTARY_SETUPS`. The app's stock form offers round stock only on a mill with a
   rotary; the preview (`roundMesh`, `rotaryChuck` in `apps/web/src/lib/scene.ts`) draws the bar
@@ -71,8 +77,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
 - **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging;
   on a rotary job the rotary's chuck (`ROTARY_CHUCK`: the tool, a cylinder from its tip up,
   inside the chuck's cylinder on any move), a turn of A with the tool inside the swing of the
-  bar or the chuck plus the clearance (`INDEX_LOW`), and a turn that is not a rapid alone
-  (`INDEX_MOVES`).
+  bar or the chuck plus the clearance (`INDEX_LOW`), a turn that is not a rapid alone
+  (`INDEX_MOVES`), and an angle, as written, outside the rotary's travel (`A_RANGE`).
   Errors block the agent from finishing (fix budget 4), the G-code download (Job panel and
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
