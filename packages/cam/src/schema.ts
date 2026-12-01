@@ -73,6 +73,8 @@ export const Machine = z.object({
   junctionDeviation: pos.default(0.01),
   /** Runs of short lines that lie on a circle within this (mm) are written as G2/G3 arcs (XY on the mill, ZX on the lathe); 0 = never. */
   arcTolerance: z.number().min(0).max(0.1).default(0.005),
+  /** Mill: the spindle nose, above the tool holder; checked like the holder (absent: not checked). */
+  spindleNose: z.object({ diameter: pos }).optional(),
   /** Mill: a rotary 4th axis (absent: 3 axes). */
   rotary: Rotary.optional(),
 });
@@ -125,6 +127,11 @@ export const Tool = z.object({
   feedPerRev: pos.optional(),
   /** Largest depth of cut per pass, mm (radial on the lathe, axial on the mill); caps the material's value. */
   maxDoc: pos.optional(),
+  /**
+   * Mill: the holder (collet nut, chuck) as a cylinder, its length from the end of the flutes up to
+   * the spindle nose. Checked against clamps and the material; absent: only the cutter is.
+   */
+  holder: z.object({ diameter: pos, length: pos }).optional(),
 });
 export type Tool = z.infer<typeof Tool>;
 

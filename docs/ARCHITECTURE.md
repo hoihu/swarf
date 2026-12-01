@@ -79,6 +79,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   inside the chuck's cylinder on any move), a turn of A with the tool inside the swing of the
   bar or the chuck plus the clearance (`INDEX_LOW`), a turn that is not a rapid alone
   (`INDEX_MOVES`), and an angle, as written, outside the rotary's travel (`A_RANGE`).
+  Mill, when given: the tool's holder (`Tool.holder`: Ø and length, from the end of the flutes,
+  `fluteLength`, or from the tip when that is not set) and the spindle nose above it
+  (`Machine.spindleNose`), as wider cylinders stacked on the cutter, on every move against the
+  obstacles and the rotary's chuck (`HOLDER_OBSTACLE`, an error) and against the material left
+  (`HOLDER_CLEARANCE`, a warning). Not given: not checked, nothing changes.
   Errors block the agent from finishing (fix budget 4), the G-code download (Job panel and
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
