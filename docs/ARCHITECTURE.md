@@ -42,8 +42,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   is the 3-axis mill. With it the mill takes round stock (`kind: 'round'`, `diameter`, `length`
   out of the jaws): X0 its left end, Y0 Z0 on the axis, A0 where the operator set it
   (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, and the clear
-  height above both). So far only `mill_drill` and `mill_spot` work on it, from above, the
-  bar's top as their top, at the angle `a` (default 0) or at `around.count` angles evenly round
+  height above both). So far only `mill_drill`, `mill_spot` and `mill_face` work on it, from above, the
+  bar's top as their top (`mill_face` cuts a flat from `x0` to `x1` with its floor at `z`, in
+  passes across the bar from the air beside it, stepping along X; a flat leaves the top the
+  operations after it start from as it was), at the angle `a` (default 0) or at `around.count` angles evenly round
   from `around.start`, each taken into 0…360; home is over the middle of the bar above the clear
   height. `generate` does the operation once per angle; before a new angle it rises straight up
   to the clear height and adds the turn, and with `approach: 'positive'` a turn that would

@@ -102,8 +102,13 @@ export function opLabel(op: Operation): string {
       return `Bore Ø${op.diameter} to Z${op.zEnd}`;
     case 'lathe_drill':
       return `Drill ${op.depth} deep on centre`;
-    case 'mill_face':
-      return `Face to Z${op.z}`;
+    case 'mill_face': {
+      if (op.x0 === undefined && op.x1 === undefined && op.a === undefined && !op.around) return `Face to Z${op.z}`;
+      // flats on round stock: an even number of them is said by the size across two opposite ones
+      const n = op.around?.count ?? 1;
+      const size = n === 1 ? `Flat at Z${op.z}` : n % 2 ? `${n} flats at Z${op.z}` : `${n} flats, ${Math.round(op.z * 2000) / 1000} across`;
+      return `${size}, X${op.x0} to X${op.x1}${atAngles(op)}`;
+    }
     case 'mill_pocket_rect':
       return `Pocket ${op.w}×${op.h} to Z${op.zBottom}`;
     case 'mill_pocket_circle':
@@ -274,7 +279,8 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
       const label = i !== k ? opLabel(op) : part === 1 ? `${opLabel(op)}, to Ø${measure!.expected} for measuring` : `${opLabel(op)}, finish${dx ? ` (Ø ${dx > 0 ? '−' : '+'}${Math.abs(dx).toFixed(3)} as measured)` : ''}`;
       const seg: Segment = { opId, label, tool: tool.id, rpm: cut.rpm, moves };
       program.segments.push(seg);
-      if (op.type === 'mill_face') faced = op.z;
+      // (a flat on round stock is at its own angle: the top elsewhere stays the bar's)
+      if (op.type === 'mill_face' && job.stock.kind === 'block') faced = op.z;
     } catch (e) {
       ({ at, angle } = before0);
       if (e instanceof CamError) err('OP_INVALID', e.message);
