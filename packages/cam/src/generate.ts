@@ -110,9 +110,9 @@ export function opLabel(op: Operation): string {
       return `${size}, X${op.x0} to X${op.x1}${atAngles(op)}`;
     }
     case 'mill_pocket_rect':
-      return `Pocket ${op.w}×${op.h} to Z${op.zBottom}`;
+      return `Pocket ${op.w}×${op.h} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_pocket_circle':
-      return `Circular pocket Ø${op.diameter}${atCircles(op)} to Z${op.zBottom}`;
+      return `Circular pocket Ø${op.diameter}${atCircles(op)} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_contour_rect':
       return `Contour ${op.side} ${op.w}×${op.h} to Z${op.zBottom}`;
     case 'mill_contour':
@@ -122,7 +122,7 @@ export function opLabel(op: Operation): string {
     case 'mill_drill':
       return `Drill ${holeCount(op)} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_slot':
-      return `Slot ${op.width ?? 'tool'} wide, X${op.x0} Y${op.y0} to X${op.x1} Y${op.y1}, to Z${op.zBottom}`;
+      return `Slot ${op.width ?? 'tool'} wide, X${op.x0} Y${op.y0} to X${op.x1} Y${op.y1}, to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_spot':
       return `Spot ${holeCount(op)} Ø${op.diameter}${atAngles(op)}`;
     case 'mill_chamfer':

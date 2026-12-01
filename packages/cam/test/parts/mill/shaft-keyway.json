@@ -1,0 +1,85 @@
+{
+  "swarf": "job",
+  "version": 1,
+  "job": {
+    "name": "Shaft Ø20 with a keyway and a D-flat",
+    "machine": {
+      "kind": "mill",
+      "name": "grblHAL mill with rotary",
+      "envelope": {
+        "min": {
+          "x": -30,
+          "y": -30,
+          "z": -30
+        },
+        "max": {
+          "x": 300,
+          "y": 200,
+          "z": 60
+        }
+      },
+      "minRpm": 500,
+      "maxRpm": 6000,
+      "maxFeed": 2000,
+      "rapidRate": 3000,
+      "clearance": 2,
+      "accel": 300,
+      "junctionDeviation": 0.01,
+      "arcTolerance": 0.005,
+      "rotary": {
+        "letter": "A",
+        "chuckDiameter": 60,
+        "chuckLength": 40
+      }
+    },
+    "tools": [
+      {
+        "id": 1,
+        "name": "Endmill Ø10 3F carbide",
+        "type": "endmill",
+        "diameter": 10,
+        "fluteLength": 22,
+        "flutes": 3,
+        "centerCutting": true
+      },
+      {
+        "id": 2,
+        "name": "Endmill Ø6 3F carbide",
+        "type": "endmill",
+        "diameter": 6,
+        "fluteLength": 13,
+        "flutes": 3,
+        "centerCutting": true
+      }
+    ],
+    "stock": {
+      "kind": "round",
+      "diameter": 20,
+      "length": 60
+    },
+    "workMaterial": "aluminium",
+    "material": "6082",
+    "notes": "A Ø20 aluminium shaft, 60 mm out of the rotary's chuck. X0 at the jaw face, Y0 Z0 on the axis, A0 where the operator set it. A D-flat 1.5 deep (floor at Z8.5) from X5 to X25 at A0, and on the other side (A180) a closed keyway for a 6 × 6 key, 3.5 deep from the bar's top (floor at Z6.5), its ends' centres at X32 and X52.",
+    "operations": [
+      {
+        "id": "op1",
+        "type": "mill_face",
+        "tool": 1,
+        "z": 8.5,
+        "x0": 5,
+        "x1": 25
+      },
+      {
+        "id": "op2",
+        "type": "mill_slot",
+        "tool": 2,
+        "x0": 32,
+        "y0": 0,
+        "x1": 52,
+        "y1": 0,
+        "zBottom": 6.5,
+        "a": 180
+      }
+    ]
+  }
+}
