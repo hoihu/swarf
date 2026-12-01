@@ -1,17 +1,20 @@
 /**
- * The connected controller: one streamer over Web Serial, its live status and the console.
+ * The connected controller: one streamer over Web Serial or a WebSocket, or ncSender on the LAN
+ * (ncsender.ts), its live status and the console.
  */
 import { Recorder, recorded } from './record.ts';
 import type { Runnable } from '@swarf/cam';
-import { RT, SimGrbl, Streamer, type JobState, type ProbeResult, type Reply, type Status, type Transport } from '@swarf/grbl';
+import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, type JobState, type ProbeResult, type Reply, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
 import { simWorld } from './simworld.ts';
 import type { SetupName } from './sim/setups.ts';
 import { store } from './store.svelte.ts';
 import { loadText, saveText } from './persist.ts';
 import { openSerial, serialSupported } from './serial.ts';
 import { openWebSocket } from './websocket.ts';
+import { openNcSender } from './ncsender.ts';
 
 const URL_KEY = 'swarf.grblUrl';
+const NC_KEY = 'swarf.ncsenderUrl';
 
 interface ConsoleLine {
   dir: 'in' | 'out' | 'note';
@@ -32,7 +35,17 @@ class Machine {
   readonly supported = serialSupported();
   /** Network address of a grblHAL board (ws://host:81), remembered. */
   url = $state<string>(loadText(URL_KEY) ?? '');
-  #s: Streamer | null = null;
+  /** ncSender's address (host, host:port or http://host:port; port 8090 if none), remembered. */
+  ncUrl = $state<string>(loadText(NC_KEY) ?? '');
+  /** Connected through ncSender: it runs the program; jogging, probing and overrides stay in ncSender. */
+  ncsender = $state(false);
+  /** Why the last try to reach ncSender failed: it does not answer, or it has no controller connected. */
+  ncProblem = $state<'' | 'unreachable' | 'no-controller'>('');
+  /** A connection is being made. */
+  connecting = $state(false);
+  /** Why the link is lost, when it is ncSender's. */
+  lostWhy = $state('');
+  #s: Streamer | Awaited<ReturnType<typeof openNcSender>> | null = null;
   /** The simulated controller, while it is the one connected. */
   #sim: SimGrbl | null = null;
   /** What holds the block on the simulated mill's table (sim/setups.ts). */
@@ -57,13 +70,37 @@ class Machine {
     this.console = [...this.console.slice(-199), l];
   }
 
-  /** Connect over USB (Web Serial), to `url` over the network, or to a simulated controller. */
-  async connect(how: boolean | 'sim' = false, kind: 'lathe' | 'mill' = 'mill'): Promise<void> {
-    if (this.#s) return;
+  /** Connect over USB (Web Serial), to `url` over the network, to ncSender at `ncUrl`, or to a simulated controller. */
+  async connect(how: boolean | 'sim' | 'ncsender' = false, kind: 'lathe' | 'mill' = 'mill'): Promise<void> {
+    if (this.#s || this.connecting) return;
     const network = how === true;
+    this.ncProblem = '';
+    this.connecting = true;
     try {
-      let t: Transport & { label: string };
-      if (how === 'sim') {
+      let t: (Transport & { label: string }) | null = null;
+      if (how === 'ncsender') {
+        const address = this.ncUrl.trim();
+        if (!address) throw new Error("Give ncSender's address, e.g. 192.168.1.20:8090");
+        saveText(NC_KEY, address);
+        let client: NcSender;
+        try {
+          client = new NcSender(address);
+        } catch {
+          throw new Error(`"${address}" is not an address: give host:port, e.g. 192.168.1.20:8090`);
+        }
+        this.message = '';
+        try {
+          this.#s = await openNcSender(client, { ...this.#events(), note: (text) => {
+            this.message = text;
+            this.note(text);
+          } });
+        } catch (e) {
+          this.ncProblem = e instanceof NcSenderNoController ? 'no-controller' : 'unreachable';
+          throw e;
+        }
+        this.ncsender = true;
+        this.label = this.#s.label;
+      } else if (how === 'sim') {
         // work zero somewhere in the travel, the tool waiting above the work
         const sim =
           kind === 'lathe'
@@ -96,46 +133,56 @@ class Machine {
         saveText(URL_KEY, this.url.trim());
         t = await openWebSocket(/^wss?:\/\//.test(address) ? address : `ws://${address}`, protocol);
       } else t = await openSerial();
-      this.label = t.label;
-      this.record.ev(`connected: ${t.label}`);
-      this.#s = new Streamer(recorded(t, this.record), {
-        status: (s) => {
-          // (the overrides come only with some reports: keep the last ones)
-          this.status = s.ov || !this.status?.ov ? s : { ...s, ov: this.status.ov };
-          if (s.pins?.includes('P')) this.probeTested = true;
-        },
-        probe: (p) => (this.probe = p),
-        progress: (a, total, src) => {
-          this.acked = a;
-          this.total = total;
-          // (a program started in the middle: its lines as numbered in the whole program)
-          this.line = this.#lineMap ? (this.#lineMap[src] ?? src) : src;
-        },
-        job: (state, message) => {
-          this.record.ev(`program: ${state}${message ? ` (${message})` : ''}`);
-          this.job = state;
-          if (message) {
-            this.message = message;
-            this.#log({ dir: 'note', text: message });
-          } else if (state === 'running') this.message = '';
-          if (state === 'paused') this.message = 'Held. Resume goes on; Stop ends the program.';
-          if (state === 'waiting') this.message = 'Tool change: the program waits and the machine is free. Change the tool, carry the zero over to it ("Tool changes" under Setting up: a stored offset, the tool setter, or touch it off by hand), then Resume. The tool then rises straight up to the travel height before it goes anywhere.';
-          if (state === 'done') this.message = 'Program finished.';
-        },
-        link: (lost) => {
-          this.lost = lost;
-          this.record.ev(lost ? 'the controller stopped answering' : 'the controller answers again');
-          if (lost) this.#log({ dir: 'note', text: 'The controller does not answer any more.' });
-        },
-        log: (dir, text) => this.#log({ dir, text }),
-      });
+      if (t) {
+        this.label = t.label;
+        this.#s = new Streamer(recorded(t, this.record), this.#events());
+      }
+      this.record.ev(`connected: ${this.label}`);
       this.connected = true;
       this.probeTested = how === 'sim';
       // ask for build info: the OPT line tells the receive buffer size
-      await this.#s.send('$I');
+      if (t) await this.#s!.send('$I');
     } catch (e) {
       this.message = e instanceof Error ? e.message : String(e);
+    } finally {
+      this.connecting = false;
     }
+  }
+
+  /** What the streamer (or the link to ncSender) reports, onto this. */
+  #events() {
+    return {
+      status: (s: Status) => {
+        // (the overrides come only with some reports: keep the last ones)
+        this.status = s.ov || !this.status?.ov ? s : { ...s, ov: this.status.ov };
+        if (s.pins?.includes('P')) this.probeTested = true;
+      },
+      probe: (p: ProbeResult) => (this.probe = p),
+      progress: (a: number, total: number, src: number) => {
+        this.acked = a;
+        this.total = total;
+        // (a program started in the middle: its lines as numbered in the whole program)
+        this.line = this.#lineMap ? (this.#lineMap[src] ?? src) : src;
+      },
+      job: (state: JobState, message?: string) => {
+        this.record.ev(`program: ${state}${message ? ` (${message})` : ''}`);
+        this.job = state;
+        if (message) {
+          this.message = message;
+          this.#log({ dir: 'note', text: message });
+        } else if (state === 'running') this.message = '';
+        if (state === 'paused') this.message = 'Held. Resume goes on; Stop ends the program.';
+        if (state === 'waiting') this.message = 'Tool change: the program waits and the machine is free. Change the tool, carry the zero over to it ("Tool changes" under Setting up: a stored offset, the tool setter, or touch it off by hand), then Resume. The tool then rises straight up to the travel height before it goes anywhere.';
+        if (state === 'done') this.message = 'Program finished.';
+      },
+      link: (lost: boolean, why?: string) => {
+        this.lost = lost;
+        this.lostWhy = why ?? '';
+        this.record.ev(lost ? `the controller stopped answering${why ? `: ${why}` : ''}` : 'the controller answers again');
+        if (lost) this.#log({ dir: 'note', text: why ?? 'The controller does not answer any more.' });
+      },
+      log: (dir: 'in' | 'out', text: string) => this.#log({ dir, text }),
+    } satisfies StreamerEvents;
   }
 
   /** One line and the controller's answer to it (for routines that must know it went through). */
@@ -169,7 +216,9 @@ class Machine {
     this.#sim = null;
     this.connected = false;
     this.simulated = false;
+    this.ncsender = false;
     this.lost = false;
+    this.lostWhy = '';
     this.crash = '';
     this.probeTested = false;
     simWorld.truth = null;
@@ -189,8 +238,9 @@ class Machine {
       this.acked = 0;
       this.line = -1;
       this.#lineMap = lineMap;
-      this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}; job "${store.job.name}"`);
-      await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded });
+      this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
+      if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded });
+      else await this.#s.run(program, { name: store.job.name, firstToolLoaded });
     } catch (e) {
       this.message = e instanceof Error ? e.message : String(e);
       this.record.ev(`run refused: ${this.message}`);
@@ -238,7 +288,8 @@ class Machine {
    * what happened can be followed and tried again elsewhere.
    */
   async logText(): Promise<string> {
-    const idle = this.connected && this.status?.state === 'Idle' && this.job !== 'running' && this.job !== 'paused';
+    // (through ncSender the answers would not come back here)
+    const idle = this.connected && !this.ncsender && this.status?.state === 'Idle' && this.job !== 'running' && this.job !== 'paused';
     if (idle) {
       this.record.ev('asked for the log: build info, settings, offsets and modes follow');
       for (const q of ['$I', '$$', '$#', '$G']) {
@@ -249,7 +300,7 @@ class Machine {
         }
       }
       await new Promise((r) => setTimeout(r, 700));
-    } else this.record.ev(this.connected ? 'asked for the log while the controller was busy: its settings were not asked for' : 'asked for the log while not connected');
+    } else this.record.ev(this.ncsender ? 'asked for the log: connected through ncSender, which keeps the controller\'s answers' : this.connected ? 'asked for the log while the controller was busy: its settings were not asked for' : 'asked for the log while not connected');
     const job = $state.snapshot(store.job);
     const head = [
       'swarf session log',

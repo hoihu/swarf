@@ -119,7 +119,16 @@ against a pretend controller.
 (port 8090 on the LAN): it checks that ncSender answers and has a controller connected, hands it a
 whole program (`load-temp`, not saved in its library), starts only what it loaded itself, holds,
 resumes, stops, sends a command and polls the machine and job state. A lost link is reported as
-such, never as the job having stopped. The Machine tab does not use it yet. ncSender has no
+such, never as the job having stopped. On the Machine tab, **Connect to ncSender** takes its
+address (`host`, `host:port` or `http://host:port`, port 8090 if none, remembered): if ncSender
+answers but has no controller connected it says so and goes no further (it never asks ncSender to
+connect one). Run hands it the checked program named after the job, the pause for the first tool
+left out as over USB, and starts it; the DRO, state and progress come from polling it every 0.4 s;
+Hold, Resume and Stop are ncSender's. A program with tool changes is refused (the controller
+would hold at the M0 with no way to set the new tool's length from here). Jogging, probing,
+zeroing and overrides stay in ncSender; commands and Unlock/Home go through its `send-command`,
+their answers not seen here. The browser needs swarf over http, not https, and ncSender to allow
+other pages to call it (CORS). ncSender has no
 authentication: anyone on the network can start or stop a job through it.
 
 - **Tool changes.** The way to the tool-change position (straight up to a travel height above
