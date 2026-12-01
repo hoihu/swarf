@@ -117,6 +117,8 @@ export class Streamer {
   lastProbe: ProbeResult | null = null;
   /** The controller's axis letters from $I ([AXS:4:XYZA]); null until it has said. */
   axes: string | null = null;
+  /** The controller's settings as $$ listed them ($376=8 is 376 → 8). */
+  settings = new Map<number, number>();
   /** No status report for a while. */
   lost = false;
   #lastStatus = Date.now();
@@ -428,6 +430,8 @@ export class Streamer {
         // grblHAL's $I also says its axes: [AXS:count:letters]
         const axs = /^\[AXS:\d+:([A-Z]+)\]$/.exec(m.text);
         if (axs) this.axes = axs[1]!;
+        const set = /^\$(\d+)=(-?\d+(?:\.\d+)?)$/.exec(m.text);
+        if (set) this.settings.set(Number(set[1]), Number(set[2]));
         return;
       }
     }

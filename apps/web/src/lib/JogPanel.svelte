@@ -5,7 +5,7 @@
    * program lines are under way: so also at a tool change, when the program waits.
    */
   import { onDestroy } from 'svelte';
-  import { Jogger, type JogAxis } from './jog.ts';
+  import { Jogger, jogAxes, type JogAxis } from './jog.ts';
   import { machine } from './machine.svelte.ts';
   import { probe } from './probe.svelte.ts';
   import { camera } from './camera/camera.svelte.ts';
@@ -32,18 +32,31 @@
     if (!rpm) rpm = Math.min(Math.max(1000, store.job.machine.minRpm), store.job.machine.maxRpm);
   });
   const spinning = $derived((machine.status?.spindle ?? 0) > 0);
-  let setTo = $state<Record<JogAxis, number>>({ X: 0, Y: 0, Z: 0 });
-  const axes = $derived<JogAxis[]>(lathe ? ['X', 'Z'] : ['X', 'Y', 'Z']);
+  let setTo = $state<Record<JogAxis, number>>({ X: 0, Y: 0, Z: 0, A: 0, B: 0, C: 0 });
+  const axes = $derived(jogAxes(store.job.machine));
+  // the rotary (mill): its letter, jogged in degrees at degrees/min
+  const rot = $derived(lathe ? undefined : store.job.machine.rotary);
+  const A_STEPS = [0.1, 1, 10, 90] as const;
+  let aStep = $state<number>(10);
+  const aFeeds = $derived.by(() => {
+    const max = rot?.maxRate ?? 3600;
+    const fs = [360, 1800, 3600].filter((f) => f <= max);
+    return fs.length ? fs : [max];
+  });
+  let aFeed = $state(1800);
 
   async function press(axis: JogAxis, dir: 1 | -1): Promise<void> {
     if (!free) return;
     error = '';
-    const f = Math.min(feed, store.job.machine.maxFeed);
-    if (step > 0) await jog.step(axis, dir, step, f);
+    const turn = axis === rot?.letter;
+    const f = turn ? Math.min(aFeed, rot.maxRate) : Math.min(feed, store.job.machine.maxFeed);
+    const by = turn ? aStep : step;
+    if (by > 0) await jog.step(axis, dir, by, f);
     else await jog.hold(axis, dir, f);
     error = jog.error;
   }
   const release = () => jog.release();
+  const holding = (axis: JogAxis) => (axis === rot?.letter ? aStep : step) === 0;
 
   // whatever happens to the pointer, the key or the page: let go
   $effect(() => {
@@ -103,8 +116,9 @@
   async function setZero(axis: JogAxis): Promise<void> {
     const v = Number(setTo[axis]);
     if (!Number.isFinite(v)) return;
-    const what = axis === 'X' && dia ? `Ø${v}` : `${v}`;
-    if (!confirm(`Make this position ${axis} = ${what} of the work zero (G54)?\n\nEverything the program does moves with it.`)) return;
+    const what = axis === 'X' && dia ? `Ø${v}` : axis === rot?.letter ? `${v}°` : `${v}`;
+    const turn = axis === rot?.letter ? `\n\nThe part's angle 0 in the job is how it stands at ${axis}0. Only the work offset changes; ${axis} is not homed.` : '';
+    if (!confirm(`Make this position ${axis} = ${what} of the work zero (G54)?\n\nEverything the program does moves with it.${turn}`)) return;
     error = '';
     const r = await machine.request(`G10 L20 P1 ${axis}${v.toFixed(3)}`);
     if (!r.ok) error = r.message ?? 'The controller refused it.';
@@ -134,7 +148,7 @@
     disabled={!free}
     aria-label="Jog {axis} {dir > 0 ? 'plus' : 'minus'}"
     onpointerdown={(e) => { if (e.button === 0) void press(axis, dir); }}
-    onpointerleave={() => { if (step === 0) release(); }}
+    onpointerleave={() => { if (holding(axis)) release(); }}
     onkeydown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) void press(axis, dir); }}
     onkeyup={(e) => { if (e.key === ' ' || e.key === 'Enter') release(); }}
     oncontextmenu={(e) => e.preventDefault()}
@@ -165,15 +179,26 @@
       <label class="small">Feed
         <select bind:value={feed}>{#each feeds as f (f)}<option value={f}>{f} mm/min</option>{/each}</select>
       </label>
+      {#if rot}
+        <div class="apad">{@render key(rot.letter, -1)}<span class="mid">{aStep ? `${aStep}°` : 'hold'}</span>{@render key(rot.letter, 1)}</div>
+        <div class="seg" role="radiogroup" aria-label="{rot.letter} step">
+          {#each A_STEPS as s (s)}<button class="btn" class:on={aStep === s} role="radio" aria-checked={aStep === s} onclick={() => (aStep = s)}>{s}°</button>{/each}
+          <button class="btn" class:on={aStep === 0} role="radio" aria-checked={aStep === 0} onclick={() => (aStep = 0)} title="Turns for as long as the button is held">Hold</button>
+        </div>
+        <label class="small">{rot.letter} feed
+          <select bind:value={aFeed}>{#each aFeeds as f (f)}<option value={f}>{f} °/min</option>{/each}</select>
+        </label>
+      {/if}
       <label class="small"><input type="checkbox" bind:checked={keys} /> Keyboard: {lathe ? '← → Z, ↑ X−, ↓ X+' : '← → X, ↑ ↓ Y, PgUp/PgDn Z'}; Esc lets go</label>
     </div>
   </div>
+  {#if rot}<p class="muted small">Before the first run: jog {rot.letter} +10°: the top of the part must move to the {rot.positive === 'top-to-back' ? 'back' : 'front'}. If it goes the other way, the rotary's direction in Machine settings is wrong. swarf never homes {rot.letter}: set {rot.letter}0 here.</p>{/if}
   {#if dia}<p class="muted small">X steps are on the diameter, as the controller counts them (G7): a step of 1 moves the tool 0.5 mm.</p>{/if}
   {#if !free && machine.connected}<p class="muted small">{machine.job === 'running' || machine.job === 'paused' ? 'Not while the program runs (at a tool change it waits: then yes).' : routine ? 'Not while a touching or camera routine moves the machine.' : `The controller must be idle (it is in ${st}).`}</p>{/if}
 
   <div class="zero">
     {#each axes as a (a)}
-      <label class="small" title="Tell the controller that the tool now stands at this {a} (sets the work zero from here)">{a}{a === 'X' && dia ? ' Ø' : ''} here is
+      <label class="small" title="Tell the controller that the tool now stands at this {a} (sets the work zero from here)">{a}{a === 'X' && dia ? ' Ø' : a === rot?.letter ? ' °' : ''} here is
         <input type="number" step="0.01" bind:value={setTo[a]} disabled={!free} aria-label="{a} here is" />
         <button class="btn" disabled={!free || st !== 'Idle'} onclick={() => setZero(a)}>Set</button>
       </label>
@@ -193,6 +218,7 @@
   .jogpanel { margin: 0; }
   .pads { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
   .pad { display: grid; grid-template-columns: repeat(3, 46px); grid-auto-rows: 40px; gap: 4px; }
+  .apad { display: grid; grid-template-columns: 46px 46px 46px; grid-auto-rows: 34px; gap: 4px; }
   .zpad { display: grid; grid-template-columns: 46px; grid-auto-rows: 40px; gap: 4px; align-content: space-between; height: 128px; }
   .jog { font-family: var(--mono); font-weight: 700; padding: 0; touch-action: none; user-select: none; }
   .jog:active:not(:disabled) { background: var(--accent); color: #fff; }

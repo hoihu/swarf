@@ -2,6 +2,8 @@
 // (the program waits, the machine is free: Z is touched on the plate there), Resume, the end.
 //   npm run check:ui runs it; by hand: npm run dev &  (SWARF_URL overrides http://localhost:5173/)
 //   node scripts/check-run.cjs [setup]      (needs Playwright; setup: toe (default), side, block, straps, vise)
+//   node scripts/check-run.cjs rotary       the golden collar (round stock, A at 0/120/240°): refused on the
+//                                            three-axis simulator with the reason, run to the end on the four-axis one
 const { chromium } = require('playwright');
 const T0 = Date.now(); const log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1), ...a);
 (async () => {
@@ -19,6 +21,26 @@ const T0 = Date.now(); const log = (...a) => console.log(((Date.now() - T0) / 10
   await p.getByRole('button', { name: /Connect a simulated/ }).click();
   await p.waitForFunction(() => window.__swarfMachine?.status?.wpos, null, { polling: 200, timeout: 20000 });
   const setup = process.argv[2] ?? 'toe';
+  if (setup === 'rotary') {
+    // connected to the three-axis simulator (the mill example has no rotary): the collar's Run is held up
+    const file = require('fs').readFileSync(require('path').join(__dirname, '../packages/cam/test/parts/mill/collar-set-screws.json'), 'utf8');
+    await p.evaluate((f) => window.__swarfStore.set(window.__swarfJob.parse(JSON.parse(f).job)), file);
+    await p.waitForTimeout(800);
+    log('three axes: Run enabled?', await p.getByRole('button', { name: 'Run program' }).isEnabled(), 'says:', await p.locator('.diag.error').first().textContent().catch(() => '(nothing)'));
+    await p.evaluate(() => window.__swarfMachine.disconnect());
+    await p.getByRole('button', { name: /Connect a simulated/ }).click();
+    await p.waitForFunction(() => window.__swarfMachine?.status?.wposA !== undefined && window.__swarfMachine.settings.size, null, { polling: 200, timeout: 20000 });
+    await p.getByRole('button', { name: 'Run program' }).click();
+    for (let i = 0; i < 2400; i++) {
+      const m = await p.evaluate(() => window.__swarfMachine.job);
+      if (m === 'waiting') { await p.getByRole('button', { name: 'Resume' }).click(); await p.waitForTimeout(300); }
+      if (['done', 'failed', 'stopped'].includes(m)) break;
+      await p.waitForTimeout(250);
+    }
+    log('four axes, end:', JSON.stringify(await p.evaluate(() => { const m = window.__swarfMachine; return { job: m.job, axes: m.axes, a: m.status?.wposA, message: m.message, crash: m.crash }; })), '(A should read 240)');
+    await b.close();
+    return;
+  }
   await p.locator('.simsetup select').selectOption(setup);
   const M = () => p.evaluate(() => { const m = window.__swarfMachine; return { job: m.job, state: m.status?.state, wpos: m.status?.wpos, spindle: m.status?.spindle, message: m.message, crash: m.crash, acked: m.acked, total: m.total }; });
   await p.getByRole('button', { name: 'Run program' }).click();

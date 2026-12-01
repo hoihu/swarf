@@ -12,6 +12,7 @@ import { loadText, saveText } from './persist.ts';
 import { openSerial, serialSupported } from './serial.ts';
 import { openWebSocket } from './websocket.ts';
 import { openNcSender } from './ncsender.ts';
+import { rotaryGate } from './rotarygate.ts';
 
 const URL_KEY = 'swarf.grblUrl';
 const NC_KEY = 'swarf.ncsenderUrl';
@@ -65,6 +66,9 @@ class Machine {
   probeTested = $state(false);
   /** The controller stopped answering (cable, power, network). */
   lost = $state(false);
+  /** Its axis letters ($I's [AXS:..]) and settings ($$), as said at connect: what the Run gate reads for a rotary. */
+  axes = $state<string | null>(null);
+  settings = $state.raw<ReadonlyMap<number, number>>(new Map());
 
   #log(l: ConsoleLine): void {
     this.console = [...this.console.slice(-199), l];
@@ -105,7 +109,7 @@ class Machine {
         const sim =
           kind === 'lathe'
             ? new SimGrbl({ lathe: true, wco: [-60, 0, -150], mpos: [-60 + 20, 0, -150 + 15], speed: simWorld.speed })
-            : new SimGrbl({ wco: [-200, -120, -80], mpos: [-200 + 40, -120 + 25, -80 + 30], speed: simWorld.speed });
+            : new SimGrbl({ wco: [-200, -120, -80], mpos: [-200 + 40, -120 + 25, -80 + 30], speed: simWorld.speed, axes: store.job.machine.rotary ? 4 : 3 });
         // the simulated reality sits where this work zero was at the start
         simWorld.origin = [...sim.wco] as [number, number, number];
         sim.contact = (p) => simWorld.contact(store.job, p);
@@ -140,12 +144,23 @@ class Machine {
       this.record.ev(`connected: ${this.label}`);
       this.connected = true;
       this.probeTested = how === 'sim';
-      // ask for build info: the OPT line tells the receive buffer size
-      if (t) await this.#s!.send('$I');
+      // ask for build info: the OPT line tells the receive buffer size, AXS the axes; with a fourth, $$ says whether it is rotary
+      if (t) void this.#askAxes(this.#s as Streamer);
     } catch (e) {
       this.message = e instanceof Error ? e.message : String(e);
     } finally {
       this.connecting = false;
+    }
+  }
+
+  /** (Not awaited: a controller slow to answer holds nothing up; until it has, a rotary program is not run.) */
+  async #askAxes(s: Streamer): Promise<void> {
+    try {
+      await s.request('$I');
+      this.axes = s.axes;
+      if ((s.axes?.length ?? 0) > 3 && (await s.request('$$')).ok) this.settings = new Map(s.settings);
+    } catch {
+      // not read: the Run gate refuses a rotary program and says so
     }
   }
 
@@ -221,6 +236,8 @@ class Machine {
     this.lostWhy = '';
     this.crash = '';
     this.probeTested = false;
+    this.axes = null;
+    this.settings = new Map();
     simWorld.truth = null;
     this.status = null;
     this.job = 'idle';
@@ -234,6 +251,13 @@ class Machine {
    */
   async run(program: Runnable, firstToolLoaded = false, lineMap: number[] | null = null): Promise<void> {
     if (!this.#s) return;
+    // a program that turns the rotary: only on a controller that said it has it (rotarygate.ts)
+    const no = rotaryGate(store.job, store.analysis.program, this);
+    if (no) {
+      this.message = no.message;
+      this.record.ev(`run refused: ${no.code}`);
+      return;
+    }
     try {
       this.acked = 0;
       this.line = -1;
