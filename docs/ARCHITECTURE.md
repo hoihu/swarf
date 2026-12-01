@@ -147,7 +147,7 @@ Tier 1 (this): parametric 2-axis lathe and 2.5D mill operations, checks, preview
 
 Tier 2, toward everyday use (done: forms, MCP for Claude Code, the app chat answered by Claude
 Code, Copilot CLI, Codex CLI or OpenCode headless, multi-start threads, lathe arcs as G18 G2/G3, a material library for speeds and feeds, streaming over Web Serial, planner time estimate, ramp/helix entry, nose radius on
-chamfers, external and internal threading as G33 passes, boring, lathe profiles, contour tabs, WebSocket streaming, a review card per assistant turn, DXF/SVG import with contours and pockets of any outline, lathe profiles from drawings, arc fitting):
+chamfers, external and internal threading as G33 passes, boring, lathe profiles, contour tabs, WebSocket streaming, running through ncSender over its REST API, a review card per assistant turn, DXF/SVG import with contours and pockets of any outline, lathe profiles from drawings, arc fitting):
 - A thread pull-out (G33 with X moving), internal profiles.
 - Probing: bores and bosses as datums; the corner routine to keep clear of known obstacles (it touches the sides 6 mm out, where low edge clamps sit).
 

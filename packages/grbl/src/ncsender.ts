@@ -88,6 +88,9 @@ function reason(body: unknown): string | undefined {
   return undefined;
 }
 
+/** ncSender answers, but has no controller connected (connect it in ncSender: this client never does). */
+export class NcSenderNoController extends Error {}
+
 export class NcSender {
   /** e.g. http://192.168.1.20:8090 */
   readonly base: string;
@@ -113,7 +116,7 @@ export class NcSender {
     const health = (await this.#request('GET', '/api/health')) as { status?: string } | undefined;
     if (health?.status !== 'ok') throw new Error(`${this.base} answered, but not as ncSender does (no health status "ok").`);
     const cnc = (await this.#request('GET', '/api/cnc/status')) as { isConnected?: boolean } | undefined;
-    if (!cnc?.isConnected) throw new Error(`ncSender at ${this.base} is not connected to a controller. Connect it in ncSender first.`);
+    if (!cnc?.isConnected) throw new NcSenderNoController(`ncSender at ${this.base} is not connected to a controller. Connect it in ncSender first.`);
     this.#connected = true;
   }
 

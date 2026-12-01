@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NcSender } from '../src/index.ts';
+import { NcSender, NcSenderNoController } from '../src/index.ts';
 
 /** A few harmless lines: what the app would have checked and passed in. */
 const PROGRAM = 'G21 G90\nG0 Z5\nM2\n';
@@ -136,7 +136,10 @@ describe('NcSender (ncSender REST client)', () => {
   it('refuses to connect when ncSender has no controller connected', async () => {
     const { client } = await setup();
     mock.cncConnected = false;
-    await expect(client.connect()).rejects.toThrow(/not connected to a controller/);
+    const err = await client.connect().catch((e: Error) => e);
+    // (its own kind: ncSender answers, only the controller is missing)
+    expect(err).toBeInstanceOf(NcSenderNoController);
+    expect((err as Error).message).toMatch(/not connected to a controller/);
     expect(mock.paths()).not.toContain('POST /api/cnc/connect');
   });
 

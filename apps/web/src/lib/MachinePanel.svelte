@@ -225,10 +225,20 @@
       <button class="btn" type="submit" disabled={!machine.url.trim()}>Connect over network</button>
     </form>
     <p class="muted small">Networked grblHAL boards: the WebSocket server ($307, usually port 81). If yours wants a subprotocol, add it after a space, e.g. <code>ws://192.168.1.50:81 arduino</code>.</p>
+    <form class="mdi" onsubmit={(e) => { e.preventDefault(); void machine.connect('ncsender'); }}>
+      <input bind:value={machine.ncUrl} placeholder="192.168.1.20:8090" aria-label="ncSender address" spellcheck="false" autocomplete="off" />
+      <button class="btn" type="submit" disabled={!machine.ncUrl.trim() || machine.connecting}>{machine.connecting ? 'Connecting…' : machine.ncProblem ? 'Try again' : 'Connect to ncSender'}</button>
+    </form>
+    <p class="muted small">A machine run by <a href="https://github.com/siganberg/ncSender" target="_blank" rel="noreferrer">ncSender</a> on the network: its address and port (8090 if none is given), with the controller connected in ncSender. swarf hands it the checked program and runs, holds and stops it; jog, probe, zero and overrides in ncSender. Programs with tool changes run over USB or the WebSocket.</p>
+    {#if machine.ncProblem === 'no-controller'}
+      <p class="diag warning">ncSender is reachable, but no controller is connected to it. Connect the controller in ncSender, then try again.</p>
+    {:else if machine.ncProblem === 'unreachable'}
+      <p class="diag error">ncSender is not reachable at that address. {machine.message}</p>
+    {/if}
     <p class="muted small">Or download the .nc file from the G-code tab and run it with your usual sender.</p>
     <p class="muted small">Something went wrong before the connection was lost? <button class="link" onclick={saveLog} disabled={savingLog}>Save the log</button> of this visit.</p>
     <p class="muted small">No machine at hand? <button class="link" onclick={() => machine.connect('sim', store.job.machine.kind)}>Connect a simulated {store.job.machine.kind}</button>: it moves in real time, for trying things out.</p>
-    {#if machine.message}<p class="diag error">{machine.message}</p>{/if}
+    {#if machine.message && !machine.ncProblem}<p class="diag error">{machine.message}</p>{/if}
   </div>
 {:else}
   <div class="pad">
@@ -302,7 +312,8 @@
     {/if}
     <button class="btn danger" onclick={() => machine.stop()} title="Nothing more is sent, motion is held, then the controller is reset: spindle off. Not an emergency stop.">Stop</button>
   </div>
-  {#if machine.lost}<p class="diag error">The controller does not answer (cable, power, network?). Nothing can be stopped from here: if the machine is moving, use its emergency stop.</p>{/if}
+  {#if machine.lost && machine.ncsender}<p class="diag error">{machine.lostWhy} Hold and Stop are still tried through ncSender; if the machine is moving and they do not get through, use ncSender's screen or the machine's emergency stop.</p>
+  {:else if machine.lost}<p class="diag error">The controller does not answer (cable, power, network?). Nothing can be stopped from here: if the machine is moving, use its emergency stop.</p>{/if}
   {#if machine.crash}<p class="diag error">{machine.crash} (The simulator goes on; a real machine would not.)</p>{/if}
   {#if busy || waiting || machine.job === 'done' || machine.job === 'failed' || machine.job === 'stopped'}
     <div class="progress"><i style="width: {pct}%"></i></div>
@@ -310,6 +321,9 @@
   {/if}
   {#if machine.message}<p class="diag {machine.job === 'failed' || st === 'Alarm' ? 'error' : machine.job === 'done' ? 'ok' : 'warning'}">{machine.message}</p>{/if}
 
+  {#if machine.ncsender}
+  <p class="muted small">Through ncSender: feed, rapid and spindle overrides, jogging, probing and zeros are done in ncSender.</p>
+  {:else}
   <div class="ovs">
     <div class="ov" role="group" aria-label="Feed override">
       <span>Feed</span>
@@ -330,10 +344,13 @@
       <button class="btn" aria-label="Spindle +10%" onclick={() => machine.spindleOv('spindlePlus10')}>+</button>
     </div>
   </div>
+  {/if}
   </div>
+  {#if !machine.ncsender}
   <Section id="jog" title="Move by hand" open>
     <JogPanel />
   </Section>
+  {/if}
   <Section id="console" title="Console" status={st === 'Alarm' ? 'alarm: unlock or home' : ''} tone={st === 'Alarm' ? 'err' : ''} force={st === 'Alarm'}>
     <div class="row">
       <button class="btn" onclick={() => machine.send('$X')} disabled={busy}>Unlock</button>
