@@ -328,8 +328,8 @@ const rect = {
   h: pos.describe('Height along Y'),
 };
 const depthFields = {
-  zBottom: mm.describe('Final depth (negative)'),
-  zTop: mm.optional().describe('Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)'),
+  zBottom: mm.describe('Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)'),
+  zTop: mm.optional().describe('Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)'),
   stepDown: pos.optional().describe('Z per level (default: tool maxDoc)'),
 };
 
@@ -348,6 +348,7 @@ const adaptive = {
 const MillPocketRect = z.object({
   type: z.literal('mill_pocket_rect'),
   ...common,
+  ...angles,
   ...rect,
   ...depthFields,
   stepover: z.number().gt(0).max(1).default(0.45),
@@ -369,6 +370,7 @@ const pattern = z
 const MillPocketCircle = z.object({
   type: z.literal('mill_pocket_circle'),
   ...common,
+  ...angles,
   cx: mm.optional(),
   cy: mm.optional(),
   circles,
@@ -465,6 +467,7 @@ const MillDrill = z.object({
 const MillSlot = z.object({
   type: z.literal('mill_slot'),
   ...common,
+  ...angles,
   x0: mm.describe('Centre of one end'),
   y0: mm,
   x1: mm.describe('Centre of the other end'),

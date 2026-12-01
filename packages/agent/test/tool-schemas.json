@@ -866,6 +866,29 @@
          "type": "number",
          "exclusiveMinimum": 0
         },
+        "a": {
+         "description": "Round stock: the angle (degrees, A) the part is turned to for this operation; default 0",
+         "type": "number"
+        },
+        "around": {
+         "description": "Round stock: the operation again at count angles evenly round (instead of a)",
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 360
+          },
+          "start": {
+           "default": 0,
+           "description": "Degrees of the first",
+           "type": "number"
+          }
+         },
+         "required": [
+          "count"
+         ]
+        },
         "x": {
          "type": "number",
          "description": "Rectangle min X"
@@ -886,10 +909,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {
@@ -993,6 +1016,29 @@
          "description": "Cutting feed override, mm/min",
          "type": "number",
          "exclusiveMinimum": 0
+        },
+        "a": {
+         "description": "Round stock: the angle (degrees, A) the part is turned to for this operation; default 0",
+         "type": "number"
+        },
+        "around": {
+         "description": "Round stock: the operation again at count angles evenly round (instead of a)",
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 360
+          },
+          "start": {
+           "default": 0,
+           "description": "Degrees of the first",
+           "type": "number"
+          }
+         },
+         "required": [
+          "count"
+         ]
         },
         "cx": {
          "type": "number"
@@ -1108,10 +1154,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {
@@ -1233,10 +1279,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {
@@ -1363,10 +1409,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {
@@ -1474,10 +1520,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {
@@ -1772,6 +1818,29 @@
          "type": "number",
          "exclusiveMinimum": 0
         },
+        "a": {
+         "description": "Round stock: the angle (degrees, A) the part is turned to for this operation; default 0",
+         "type": "number"
+        },
+        "around": {
+         "description": "Round stock: the operation again at count angles evenly round (instead of a)",
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 360
+          },
+          "start": {
+           "default": 0,
+           "description": "Degrees of the first",
+           "type": "number"
+          }
+         },
+         "required": [
+          "count"
+         ]
+        },
         "x0": {
          "type": "number",
          "description": "Centre of one end"
@@ -1793,10 +1862,10 @@
         },
         "zBottom": {
          "type": "number",
-         "description": "Final depth (negative)"
+         "description": "Final depth (negative; round stock: Z0 is on the axis, so the floor is the radius less the depth)"
         },
         "zTop": {
-         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top)",
+         "description": "Material top here (default: the Z of the last mill_face before it in this setup, else the stock top; round stock: the bar top, its radius)",
          "type": "number"
         },
         "stepDown": {

@@ -73,8 +73,9 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   const op = given as Centred<MillOp>;
   const stock = job.stock;
   if (stock.kind === 'bar') throw new CamError('mill operation needs block stock');
-  // round stock in the rotary: holes and flats from above, at the angle generate turned it to (the top is the bar's, on the axis)
-  if (stock.kind === 'round' && op.type !== 'mill_drill' && op.type !== 'mill_spot' && op.type !== 'mill_face') throw new CamError(`${op.type} does not work on round stock yet: only mill_face, mill_drill and mill_spot do`);
+  // round stock in the rotary: from above, at the angle generate turned it to, as on a block whose top is the bar's (Z0 on the axis)
+  const onRound = ['mill_drill', 'mill_spot', 'mill_face', 'mill_slot', 'mill_pocket_rect', 'mill_pocket_circle'];
+  if (stock.kind === 'round' && !onRound.includes(op.type)) throw new CamError(`${op.type} does not work on round stock yet: only ${onRound.join(', ')} do`);
   const top = stock.kind === 'block' ? stock.top : stock.diameter / 2;
   const safeZ = millSafeZ(job);
   const d = tool.diameter;
