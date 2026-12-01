@@ -76,13 +76,50 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     const y = Math.max(0, Math.abs(p.y) - r);
     return p.x + r > c.x0 + 1e-6 && p.x - r < c.x1 - 1e-6 && y < R - 1e-6 && p.z < Math.sqrt(R * R - y * y) - 1e-6;
   };
+  /**
+   * Mill: what stands above the cutter and is wider than it, as cylinders from a height over the
+   * tip up: the holder from the end of the flutes (fluteLength; 0 when not set, the short and safe
+   * guess), the spindle nose from the holder's top. None when neither is given.
+   */
+  const above = (tool: Tool): { dz: number; r: number; what: string }[] => {
+    if (lathe || !tool) return [];
+    const out: { dz: number; r: number; what: string }[] = [];
+    const flutes = tool.fluteLength ?? 0;
+    if (tool.holder) out.push({ dz: flutes, r: tool.holder.diameter / 2, what: `T${tool.id}'s holder` });
+    if (job.machine.spindleNose) out.push({ dz: flutes + (tool.holder?.length ?? 0), r: job.machine.spindleNose.diameter / 2, what: 'The spindle nose' });
+    return out.filter((s) => s.r > (tool.diameter ?? 0) / 2);
+  };
+  const up = (q: Vec3, dz: number): Vec3 => ({ ...q, z: q.z + dz });
+  const offBox = (q: Vec3, o: Job['obstacles'][number]) => Math.hypot(Math.max(o.x0 - q.x, 0, q.x - o.x1), Math.max(o.y0 - q.y, 0, q.y - o.y1));
+  /** The holder or nose going into metal still there (the cutter's own column taken as cut): a warning, it rubs or crashes. */
+  const rubs = (tool: Tool, pts: Vec3[], a: number, opId: string, index: number) => {
+    if (material instanceof LatheMaterial) return;
+    const top = material instanceof MillMaterial ? material.top : material.r;
+    for (const s of above(tool)) {
+      const wide = { ...tool, type: 'endmill' as const, diameter: s.r * 2 };
+      const p = pts.find((q) => q.z + s.dz < top && material.hit(up(q, s.dz), wide, a));
+      if (p) {
+        once({ severity: 'warning', code: 'HOLDER_CLEARANCE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) goes into the material near ${fmt(p, false)}: use a longer tool or a slimmer holder, or check the holder's sizes.`, opId, move: index });
+        return;
+      }
+    }
+  };
   // where the machine goes: the clamps and the travel (in work coordinates, where they really are)
   const reach = (tool: Tool, from: Vec3, pts: Vec3[], move: Move, index: number, opId: string, report = once) => {
     // obstacles (mill): the tool is a cylinder from its tip up; any move, rapids too, must keep it clear
     if (!lathe && job.obstacles.length && tool) {
       const r = (tool.diameter ?? 0) / 2;
+      // ...and so must the holder and the spindle nose above it (once the cutter itself is clear)
+      held: for (const s of above(tool))
+        for (const o of job.obstacles) {
+          const p = [from, ...pts].find((q) => q.z + s.dz < o.top - 1e-6 && offBox(q, o) < s.r - 1e-6 && !(q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6));
+          if (p) {
+            report({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into ${o.name} (up to Z${o.top.toFixed(1)}) with the tip near ${fmt(p, false)}: keep this operation further from it, or use a longer tool.`, opId, move: index });
+            break held;
+          }
+        }
       for (const o of job.obstacles) {
-        const p = [from, ...pts].find((q) => q.z < o.top - 1e-6 && Math.hypot(Math.max(o.x0 - q.x, 0, q.x - o.x1), Math.max(o.y0 - q.y, 0, q.y - o.y1)) < r - 1e-6);
+        const p = [from, ...pts].find((q) => q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6);
         if (p) {
           report({
             severity: 'error',
@@ -129,6 +166,10 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     if (rot && tool) {
       const r = (tool.diameter ?? 0) / 2;
       const p = [from, ...pts].find((q) => inRound(q, r, rot.chuck));
+      for (const s of above(tool)) {
+        const q = [from, ...pts].find((q) => inRound(up(q, s.dz), s.r, rot.chuck));
+        if (q && !p) once({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into the rotary's chuck with the tip near ${fmt(q, false)}: keep it clear of the jaws, or use a longer tool.`, opId, move: index });
+      }
       if (p) once({ severity: 'error', code: 'ROTARY_CHUCK', message: `T${tool.id} runs into the rotary's chuck (Ø${rot.chuck.r * 2}, X${rot.chuck.x0} to X${rot.chuck.x1}) near ${fmt(p, false)}: keep it clear of the jaws.`, opId, move: index });
     }
     if (lathe) {
@@ -155,6 +196,7 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
       const fromThread = prevType === 'thread';
       prevType = move.type;
       if (fromThread) continue;
+      rubs(tool, pts, a, opId, index);
       for (const p of pts) {
         const h = material.hit(p, tool, a);
         if (h) {
@@ -195,6 +237,7 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
         once({ severity: 'error', code: 'THREAD_NO_HOLE', message: `T${tool.id} goes down into solid material at ${fmt(move.to, false)}: drill the core hole first (for an internal thread, its diameter less the pitch).`, opId, move: index });
       }
       const depth = material.cutPath(pts, tool, a);
+      rubs(tool, [from, ...pts], a, opId, index);
       const limit = tool.fluteLength ?? Infinity;
       if (depth > limit + 0.05) once({ severity: 'error', code: 'TOO_DEEP', message: `Cut is ${depth.toFixed(2)} mm deep; T${tool.id}'s flutes are ${limit} mm.`, opId, move: index });
       else if (tool.type === 'chamfer') {

@@ -2,7 +2,7 @@
   import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, circleGroups, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
-  import { issuesByField, machineFields, machineFrom, machineValue, opFields, stockKinds, switchStock, toolFieldsFor } from './form.ts';
+  import { issuesByField, machineFields, machineFrom, machineValue, opFields, stockKinds, switchStock, toolFieldsFor, toolFrom, toolValue } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
@@ -137,7 +137,7 @@
   let toolDraft = $state<{ id: number; value: Record<string, unknown>; errors: Record<string, string> } | null>(null);
 
   function editTool(oldId: number, value: Record<string, unknown>): void {
-    const t = Tool.safeParse(value);
+    const t = Tool.safeParse(toolFrom(value));
     const clash = t.success && t.data.id !== oldId && job.tools.some((x) => x.id === t.data.id);
     if (!t.success || clash) {
       toolDraft = { id: oldId, value, errors: t.success ? { id: `T${t.data.id} is taken` } : issuesByField(t.error) };
@@ -376,8 +376,8 @@
             {#if toolOpen === t.id}
               <div class="detail">
                 <SchemaForm
-                  fields={toolFieldsFor(toolDraft?.id === t.id ? toolDraft.value : (t as Record<string, unknown>))}
-                  value={toolDraft?.id === t.id ? toolDraft.value : (t as Record<string, unknown>)}
+                  fields={toolFieldsFor(toolDraft?.id === t.id ? toolDraft.value : toolValue(t))}
+                  value={toolDraft?.id === t.id ? toolDraft.value : toolValue(t)}
                   errors={toolDraft?.id === t.id ? toolDraft.errors : {}}
                   placeholders={toolPlaceholders(t)}
                   onchange={(v) => editTool(t.id, v)}

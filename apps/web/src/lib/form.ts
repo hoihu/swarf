@@ -143,14 +143,30 @@ export function opFields(type: OpType): Field[] {
   return v ? fields(v, ['type', 'id', 'circles', 'pattern', 'a', 'around']) : []; // circles, pattern, angles: set by the assistant, kept as they are
 }
 
-const toolFields: Field[] = fields(z.toJSONSchema(Tool, { io: 'input', unrepresentable: 'any' }) as Json, ['offset']);
+const HOLDER_HELP = 'Optional: the collet nut or chuck, its length from the end of the flutes up to the spindle nose. Checked against clamps and the material.';
+const toolFields: Field[] = [
+  ...fields(z.toJSONSchema(Tool, { io: 'input', unrepresentable: 'any' }) as Json, ['offset', 'holder']),
+  { key: 'holderDiameter', label: 'Holder Ø', unit: 'mm', kind: 'number', required: false, help: HOLDER_HELP },
+  { key: 'holderLength', label: 'Holder length', unit: 'mm', kind: 'number', required: false },
+];
+const MILL_ONLY = ['holderDiameter', 'holderLength'];
+
+/** A tool as the form shows it (the holder as two numbers), and the form's value back as a tool (to parse). */
+export function toolValue(t: Record<string, unknown>): Record<string, unknown> {
+  const { holder, ...rest } = t as { holder?: { diameter: number; length: number } };
+  return holder ? { ...rest, holderDiameter: holder.diameter, holderLength: holder.length } : rest;
+}
+export function toolFrom(value: Record<string, unknown>): Record<string, unknown> {
+  const { holderDiameter: diameter, holderLength: length, ...rest } = value;
+  return diameter !== undefined || length !== undefined ? { ...rest, holder: { diameter, length } } : rest;
+}
 
 /** Tool fields that mean nothing for a type of tool. */
 const NOT_FOR: Record<string, string[]> = {
-  turning: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter'],
-  boring: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter'],
-  grooving: ['diameter', 'internal', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'fluteLength', 'angle', 'tipDiameter'],
-  threading: ['width', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'feedPerRev', 'maxDoc', 'angle', 'tipDiameter'],
+  turning: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', ...MILL_ONLY],
+  boring: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', ...MILL_ONLY],
+  grooving: ['diameter', 'internal', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'fluteLength', 'angle', 'tipDiameter', ...MILL_ONLY],
+  threading: ['width', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'feedPerRev', 'maxDoc', 'angle', 'tipDiameter', ...MILL_ONLY],
   drill: ['internal', 'width', 'noseRadius', 'edgeLength', 'flutes', 'centerCutting', 'chipload', 'maxDoc', 'angle', 'tipDiameter'],
   endmill: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'angle', 'tipDiameter'],
   chamfer: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting'],
@@ -175,6 +191,7 @@ export function issuesByField(e: z.ZodError): Record<string, string> {
   for (const i of e.issues) {
     const [p0, p1, p2] = i.path.map(String);
     const k = p0 === 'envelope' ? travelKey(p1!, p2!)
+      : p0 === 'holder' && p1 ? `holder${p1[0]!.toUpperCase()}${p1.slice(1)}`
       : p0 === 'rotary' && p1 ? rotaryKey(p1, p2 ?? (p1 === 'travel' ? 'min' : p1 === 'tailstock' ? 'diameter' : undefined))
       : (p0 ?? '_');
     out[k] ??= i.message;
@@ -218,13 +235,14 @@ export function machineFields(kind: MachineKind, value?: Record<string, unknown>
     key: travelKey(end, a), label: `Travel ${a.toUpperCase()} ${end}${kind === 'lathe' && a === 'x' ? ' (Ø)' : ''}`, kind: 'number', unit: 'mm', required: true,
   }));
   const rotary: Field[] = kind === 'mill' ? [{ key: 'rotary', label: 'Rotary (4th axis)', kind: 'checkbox', required: true, help: ROTARY_HELP }, ...(value?.rotary ? rotaryFields : [])] : [];
-  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...travel, ...rotary];
+  const nose: Field[] = kind === 'mill' ? [{ key: 'spindleNose', label: 'Spindle nose Ø', unit: 'mm', kind: 'number', required: false, help: 'Optional: checked above each tool (or its holder) against clamps and the material.' }] : [];
+  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...nose, ...travel, ...rotary];
 }
 
 /** The machine as the form shows it. */
 export function machineValue(m: Machine): Record<string, unknown> {
   const { envelope, rotary, ...rest } = m;
-  const out: Record<string, unknown> = { ...rest };
+  const out: Record<string, unknown> = { ...rest, spindleNose: m.spindleNose?.diameter };
   for (const [end, a] of AXES) out[travelKey(end, a)] = envelope[end][a] * (m.kind === 'lathe' && a === 'x' ? 2 : 1);
   if (rotary) {
     out.rotary = true;
@@ -238,7 +256,7 @@ export function machineValue(m: Machine): Record<string, unknown> {
 
 /** The form's value back as a machine (to parse); lathe X back to a radius, lathe Y kept. */
 export function machineFrom(value: Record<string, unknown>, was: Machine): Record<string, unknown> {
-  const rest: Record<string, unknown> = { ...value, kind: was.kind };
+  const rest: Record<string, unknown> = { ...value, kind: was.kind, spindleNose: value.spindleNose === undefined ? undefined : { diameter: value.spindleNose } };
   const envelope = { min: { ...was.envelope.min }, max: { ...was.envelope.max } } as Record<string, Record<string, unknown>>;
   for (const [end, a] of AXES) {
     const k = travelKey(end, a);

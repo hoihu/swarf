@@ -2566,6 +2566,23 @@
       "maxDoc": {
        "type": "number",
        "exclusiveMinimum": 0
+      },
+      "holder": {
+       "type": "object",
+       "properties": {
+        "diameter": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "length": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        }
+       },
+       "required": [
+        "diameter",
+        "length"
+       ]
       }
      },
      "required": [
