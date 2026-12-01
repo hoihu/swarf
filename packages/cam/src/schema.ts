@@ -299,10 +299,23 @@ const LatheDrill = z.object({
 
 // ---------- mill ----------
 
+const count = z.number().int().min(1);
+/** Round stock in the rotary: the angle the part is turned to, or the same again at n angles evenly round. */
+const angles = {
+  a: z.number().optional().describe('Round stock: the angle (degrees, A) the part is turned to for this operation; default 0'),
+  around: z
+    .object({ count: count.max(360), start: z.number().default(0).describe('Degrees of the first') })
+    .optional()
+    .describe('Round stock: the operation again at count angles evenly round (instead of a)'),
+};
+
 const MillFace = z.object({
   type: z.literal('mill_face'),
   ...common,
-  z: mm.default(0).describe('Final top Z'),
+  ...angles,
+  x0: mm.optional().describe('Round stock: where the flat starts along the bar (X)'),
+  x1: mm.optional().describe('Round stock: where the flat ends along the bar (X)'),
+  z: mm.default(0).describe('Final top Z (round stock: the floor of the flat, half the size across two opposite flats)'),
   fromZ: mm.optional().describe('Top Z now (default: raw stock top)'),
   stepDown: pos.optional(),
   stepover: z.number().gt(0).max(1).default(0.6).describe('Fraction of the tool diameter'),
@@ -345,7 +358,6 @@ const MillPocketRect = z.object({
 });
 
 const circles = z.object({ shape: z.string(), diameter: pos }).optional().describe('Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each');
-const count = z.number().int().min(1);
 const pattern = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal('circle'), cx: mm, cy: mm, diameter: pos.describe('Pitch circle Ø'), count, startAngle: mm.default(0).describe('Degrees from +X, counter-clockwise, of the first hole') }),
@@ -437,15 +449,6 @@ const MillPocket = z.object({
 });
 
 const holes = z.array(z.object({ x: mm, y: mm })).min(1);
-
-/** Round stock in the rotary: the angle the part is turned to, or the same again at n angles evenly round. */
-const angles = {
-  a: z.number().optional().describe('Round stock: the angle (degrees, A) the part is turned to for this operation; default 0'),
-  around: z
-    .object({ count: count.max(360), start: z.number().default(0).describe('Degrees of the first') })
-    .optional()
-    .describe('Round stock: the operation again at count angles evenly round (instead of a)'),
-};
 
 const MillDrill = z.object({
   type: z.literal('mill_drill'),

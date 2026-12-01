@@ -1,0 +1,141 @@
+(swarf: Hex 17 A/F on a Ø20 bar)
+(grblHAL mill with rotary, mill, mm)
+(stock: round bar Ø20, 30 out of the rotary's chuck)
+(rotary: A along X, chuck on the left, +A turns the top to the back; X0 = jaw face, Y0 Z0 on the axis, A0 as set)
+G21 G90 G94 G54
+G17
+
+(op1: 6 flats, 17 across, X5 to X30, at 0°, 60°, 120°, 180°, 240°, 300°, T2 Endmill Ø10 3F carbide)
+(Load T2: Endmill Ø10 3F carbide, touch off, then cycle start)
+(from wherever it is then, the tool goes straight to Z32 up, or DOWN if it stands higher, then to X15 Y0)
+M0
+G21 G90 G94 G54
+G17
+G0 Z32
+G0 A0
+G0 X15 Y0
+S6000 M3
+G4 P2
+X10 Y-12.268 Z12
+Z9.25
+G1 Y12.268 F900
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+G0 A60
+Z12
+Z9.25
+G1 Y12.268
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+G0 A120
+Z12
+Z9.25
+G1 Y12.268
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+G0 A180
+Z12
+Z9.25
+G1 Y12.268
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+G0 A240
+Z12
+Z9.25
+G1 Y12.268
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+G0 A300
+Z12
+Z9.25
+G1 Y12.268
+X15
+Y-12.268
+X20
+Y12.268
+X25
+Y-12.268
+G0 Z8.5
+G1 Y12.268
+X20
+Y-12.268
+X15
+Y12.268
+X10
+Y-12.268
+G0 Z12
+Z32
+X15 Y0
+
+M5
+M30

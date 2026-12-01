@@ -1,0 +1,68 @@
+{
+  "swarf": "job",
+  "version": 1,
+  "job": {
+    "name": "Hex 17 A/F on a Ø20 bar",
+    "machine": {
+      "kind": "mill",
+      "name": "grblHAL mill with rotary",
+      "envelope": {
+        "min": {
+          "x": -30,
+          "y": -30,
+          "z": -30
+        },
+        "max": {
+          "x": 300,
+          "y": 200,
+          "z": 60
+        }
+      },
+      "minRpm": 500,
+      "maxRpm": 6000,
+      "maxFeed": 2000,
+      "rapidRate": 3000,
+      "clearance": 2,
+      "accel": 300,
+      "junctionDeviation": 0.01,
+      "arcTolerance": 0.005,
+      "rotary": {
+        "letter": "A",
+        "chuckDiameter": 60,
+        "chuckLength": 40
+      }
+    },
+    "tools": [
+      {
+        "id": 2,
+        "name": "Endmill Ø10 3F carbide",
+        "type": "endmill",
+        "diameter": 10,
+        "fluteLength": 22,
+        "flutes": 3,
+        "centerCutting": true
+      }
+    ],
+    "stock": {
+      "kind": "round",
+      "diameter": 20,
+      "length": 30
+    },
+    "workMaterial": "aluminium",
+    "material": "6082",
+    "notes": "A Ø20 aluminium bar, 30 mm out of the rotary's chuck. X0 at the jaw face, Y0 Z0 on the axis, A0 where the operator set it. A hexagon 17 across flats from X5 to the free end: six flats, each with its floor at Z8.5.",
+    "operations": [
+      {
+        "id": "op1",
+        "type": "mill_face",
+        "tool": 2,
+        "z": 8.5,
+        "x0": 5,
+        "x1": 30,
+        "around": {
+          "count": 6
+        }
+      }
+    ]
+  }
+}

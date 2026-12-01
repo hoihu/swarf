@@ -73,8 +73,8 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   const op = given as Centred<MillOp>;
   const stock = job.stock;
   if (stock.kind === 'bar') throw new CamError('mill operation needs block stock');
-  // round stock in the rotary: holes from above at A0 for now (the top is the bar's, on the axis)
-  if (stock.kind === 'round' && op.type !== 'mill_drill' && op.type !== 'mill_spot') throw new CamError(`${op.type} does not work on round stock yet: only mill_drill and mill_spot do`);
+  // round stock in the rotary: holes and flats from above, at the angle generate turned it to (the top is the bar's, on the axis)
+  if (stock.kind === 'round' && op.type !== 'mill_drill' && op.type !== 'mill_spot' && op.type !== 'mill_face') throw new CamError(`${op.type} does not work on round stock yet: only mill_face, mill_drill and mill_spot do`);
   const top = stock.kind === 'block' ? stock.top : stock.diameter / 2;
   const safeZ = millSafeZ(job);
   const d = tool.diameter;
@@ -367,12 +367,43 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
     rapid(ctx.from.x, ctx.from.y, safeZ);
   };
 
+  /**
+   * A flat on round stock from x0 to x1 down to Z op.z: passes across the bar (along Y) from the
+   * air on one side to the air on the other, stepping along X, so its ends are straight shoulders.
+   */
+  const flat = (op: Extract<MillOp, { type: 'mill_face' }>): Move[] => {
+    if (op.x0 === undefined || op.x1 === undefined) throw new CamError('a flat on round stock needs x0 and x1, where it starts and ends along the bar');
+    if (op.x1 - op.x0 < d - 1e-9) throw new CamError(`flat X${op.x0} to X${op.x1} is shorter than the Ø${d} tool`);
+    if (op.z < 0) throw new CamError(`flat at Z${op.z} is past the axis (Z0); its floor is half the size across two opposite flats`);
+    const fromZ = op.fromZ ?? top;
+    if (op.z > fromZ + 1e-9) throw new CamError(`flat Z${op.z} is above the material top Z${fromZ}`);
+    const step = op.stepDown ?? Math.min(cut.doc, 1);
+    const xs = [op.x0 + r, ...levels(op.x0 + r, op.x1 - r, op.stepover * d)].filter((x, i, all) => i === 0 || x > all[i - 1]! + 1e-9);
+    // beside the bar where it is widest under the flat, the tool's edge the clearance off it: air at every level
+    const y = Math.sqrt(top * top - op.z * op.z) + r + ctx.c;
+    let side = -1;
+    let order = xs;
+    rapid(xs[0]!, -y, safeZ);
+    for (const zl of levels(fromZ, op.z, step)) {
+      rapid(order[0]!, side * y, zl);
+      order.forEach((x, i) => {
+        if (i > 0) feed(x, side * y, zl);
+        side = -side;
+        feed(x, side * y, zl);
+      });
+      order = [...order].reverse();
+    }
+    rapid(order[0]!, side * y, safeZ);
+    return out;
+  };
+
   // pointed cutters: half the angle at the point, and the flat at the tip
   const { tan: tanHalf, tipR, height: most } = cone(tool);
 
   switch (op.type) {
     case 'mill_face': {
-      if (stock.kind !== 'block') throw new CamError('mill_face needs block stock');
+      if (stock.kind === 'round') return flat(op);
+      if (op.x0 !== undefined || op.x1 !== undefined) throw new CamError('x0 and x1 are for a flat on round stock; a face on a block goes over all of it');
       const fromZ = op.fromZ ?? stock.top;
       if (op.z > fromZ + 1e-9) throw new CamError(`face Z${op.z} is above the material top Z${fromZ}`);
       const step = op.stepDown ?? Math.min(ctx.cut.doc, 1);
