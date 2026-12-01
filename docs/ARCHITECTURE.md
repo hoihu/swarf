@@ -108,7 +108,10 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   program (or the rest of it from a segment, see `resumeFrom`) and answers `{ ok: true, text,
   lineOfMove }` or `{ ok: false, errors }`: the check errors plus the lint's findings, each an
   error with its line. Every output above takes its text from it, and `machine.run` takes only
-  its ok result (a branded type), not a string.
+  its ok result (a branded type), not a string. What only the controller can answer is a second
+  gate in the app (`apps/web/src/lib/rotarygate.ts`, in `machine.run` and the Run button): a
+  program with A runs only where `$I` said the axis and `$$` marks it rotary (`$376`) with a travel
+  (`$13n`) of 0 or long enough; never through ncSender.
 - **G-code lint** (`cam/src/lint-gcode.ts`): `lintGcode(text, kind)` reads only the emitted text,
   so it does not share check.ts's assumptions: modes (G21 G90 G94, the plane, G7/G8 and G97 on
   the lathe) before the first move, F > 0 before G1–G3 and K on G33, M3/M4 with S > 0 before a

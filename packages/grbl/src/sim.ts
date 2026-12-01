@@ -12,7 +12,7 @@
  * Lathe mode: X in reports and words is a diameter (G7), as swarf assumes grblHAL reports it.
  *
  * Four axes (`axes: 4`): a rotary A in degrees, in G0/G1, $J=, G10 L2/L20, four numbers in MPos,
- * WCO, PRB and $#, [AXS:4:XYZA] in $I; A turns at most at `aRate` and never wraps. With three
+ * WCO, PRB and $#, [AXS:4:XYZA] in $I (three: [AXS:3:XYZ]), A rotary in $$ ($376=8); A turns at most at `aRate` and never wraps. With three
  * axes a line with an A word is refused (error 20).
  */
 import { RT, type Transport } from './streamer.ts';
@@ -241,7 +241,9 @@ export class SimGrbl implements Transport {
       return '[MSG:Caution: Unlocked]\r\nok';
     }
     if (this.#alarm && !line.startsWith('$')) return 'error:9';
-    if (line === '$I') return '[VER:1.1f.20260101:simulated]\r\n[OPT:VNL,35,' + this.#rx + ']\r\n' + (this.axes === 4 ? '[AXS:4:XYZA]\r\n' : '') + 'ok';
+    if (line === '$I') return '[VER:1.1f.20260101:simulated]\r\n[OPT:VNL,35,' + this.#rx + ']\r\n' + (this.axes === 4 ? '[AXS:4:XYZA]' : '[AXS:3:XYZ]') + '\r\nok';
+    // $$: of the settings, those the Run gate reads: A rotary ($376, a mask of axes), and its travel ($133, 0: no limit)
+    if (line === '$$') return (this.axes === 4 ? '$133=0\r\n$376=8' : '$376=0') + '\r\nok';
     if (line === '$#') return `[G54:${this.#nums(this.wco, this.wcoA)}]\r\nok`;
     if (line.startsWith('$J=')) return this.#gcode(line.slice(3), true);
     if (line.startsWith('$')) return 'ok';
@@ -435,9 +437,9 @@ export class SimGrbl implements Transport {
         dt = 0;
         continue;
       }
-      // the move takes as long as its slower part: X Y Z at the rate, or A at its own (a feed of A at F up to it)
+      // the move takes as long as its slower part: X Y Z at the rate, or A at its own (a feed or jog of A at F up to it)
       const da = m.a - this.a;
-      const time = Math.max(len / f, Math.abs(da) / (m.rapid || m.jog ? this.#aRate : Math.min(f, this.#aRate)));
+      const time = Math.max(len / f, Math.abs(da) / (m.rapid ? this.#aRate : Math.min(f, this.#aRate)));
       const go = time > 0 ? Math.min(1, (len > 0 ? step / len : Infinity), dt / time) : 1;
       if (this.onStep) this.onStep(this.pos.map((v, i) => v + d[i]! * go) as V3, { jog: m.jog, probe: false, rapid: !!m.rapid });
       if (go >= 1) {

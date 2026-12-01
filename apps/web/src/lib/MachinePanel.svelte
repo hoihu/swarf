@@ -10,6 +10,7 @@
   import { simWorld } from './simworld.ts';
   import { toolAtLine } from './inspindle.ts';
   import { SETUPS, type SetupName } from './sim/setups.ts';
+  import { rotaryGate } from './rotarygate.ts';
 
   let mdi = $state('');
   let savingLog = $state(false);
@@ -74,7 +75,9 @@
   // what will be run, if it may be (errors of operations already done do not hold a restart up)
   const ready = $derived(resume ? runnable(store.job, store.analysis, { fromSegment: startSeg }) : store.ready);
   const errors = $derived(!ready.ok);
-  const canStart = $derived(machine.connected && !busy && !waiting && !errors && st === 'Idle' && !machine.lost);
+  // a program that turns the rotary, on a controller that did not say it has it as one
+  const noAxis = $derived(machine.connected ? rotaryGate(store.job, store.analysis.program, machine) : null);
+  const canStart = $derived(machine.connected && !busy && !waiting && !errors && !noAxis && st === 'Idle' && !machine.lost);
   // the program waits at a tool change: which tool it wants next (the first segment after the line it stopped at)
   $effect(() => {
     if (machine.job !== 'waiting') return;
@@ -273,6 +276,9 @@
     {#each lathe ? [['X', 0], ['Z', 2]] : [['X', 0], ['Y', 1], ['Z', 2]] as [axis, i] (axis)}
       <div><span class="ax">{axis}</span><span class="v">{fmt(machine.status?.wpos?.[i as number])}</span></div>
     {/each}
+    {#if !lathe && (store.job.machine.rotary || machine.status?.wposA !== undefined)}
+      <div><span class="ax">{store.job.machine.rotary?.letter ?? 'A'}</span><span class="v">{fmt(machine.status?.wposA)}{machine.status?.wposA === undefined ? '' : '°'}</span></div>
+    {/if}
     <div class="small"><span class="ax">F</span>{machine.status?.feed ?? '–'} <span class="ax">S</span>{machine.status?.spindle ?? '–'}</div>
   </div>
 
@@ -304,7 +310,7 @@
     </div>
   {/if}
   <div class="row">
-    <button class="btn pri" onclick={start} disabled={!canStart} title={errors ? 'The job has errors' : st !== 'Idle' ? 'The controller must be idle' : ''}>{resume ? `Run from ${startAt}` : 'Run program'}</button>
+    <button class="btn pri" onclick={start} disabled={!canStart} title={errors ? 'The job has errors' : noAxis ? noAxis.message : st !== 'Idle' ? 'The controller must be idle' : ''}>{resume ? `Run from ${startAt}` : 'Run program'}</button>
     {#if machine.job === 'paused' || waiting}
       <button class="btn" class:pri={waiting && tooling.pending === null} onclick={resumeProgram} disabled={waiting && st !== 'Idle'}>Resume</button>
     {:else}
@@ -312,6 +318,7 @@
     {/if}
     <button class="btn danger" onclick={() => machine.stop()} title="Nothing more is sent, motion is held, then the controller is reset: spindle off. Not an emergency stop.">Stop</button>
   </div>
+  {#if noAxis}<p class="diag error">{noAxis.message}</p>{/if}
   {#if machine.lost && machine.ncsender}<p class="diag error">{machine.lostWhy} Hold and Stop are still tried through ncSender; if the machine is moving and they do not get through, use ncSender's screen or the machine's emergency stop.</p>
   {:else if machine.lost}<p class="diag error">The controller does not answer (cable, power, network?). Nothing can be stopped from here: if the machine is moving, use its emergency stop.</p>{/if}
   {#if machine.crash}<p class="diag error">{machine.crash} (The simulator goes on; a real machine would not.)</p>{/if}

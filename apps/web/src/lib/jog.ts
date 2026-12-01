@@ -8,6 +8,8 @@
  * should that be lost, the machine stops by itself within what was queued.
  */
 
+import type { Machine } from '@swarf/cam';
+
 export interface JogPort {
   /** One line and the controller's answer to it. */
   request(line: string): Promise<{ ok: boolean; error?: number; message?: string }>;
@@ -15,7 +17,11 @@ export interface JogPort {
   cancel(): unknown;
 }
 
-export type JogAxis = 'X' | 'Y' | 'Z';
+/** X Y Z in mm; a rotary's letter in degrees (steps in degrees, feeds in degrees/min). */
+export type JogAxis = 'X' | 'Y' | 'Z' | 'A' | 'B' | 'C';
+
+/** The axes jogged by hand on this machine: the lathe's X Z, the mill's X Y Z and its rotary, if it has one. */
+export const jogAxes = (m: Machine): JogAxis[] => (m.kind === 'lathe' ? ['X', 'Z'] : m.rotary ? ['X', 'Y', 'Z', m.rotary.letter] : ['X', 'Y', 'Z']);
 
 /** Seconds of travel in each piece, and how much is kept queued. */
 const PIECE = 0.1;
@@ -42,7 +48,7 @@ export class Jogger {
     return this.#held !== null;
   }
 
-  /** One step of `dist` mm along an axis (relative), at `feed` mm/min. */
+  /** One step of `dist` mm (degrees for a rotary) along an axis (relative), at `feed` mm/min (degrees/min). */
   async step(axis: JogAxis, dir: 1 | -1, dist: number, feed: number): Promise<boolean> {
     if (this.#held || !(dist > 0) || !(feed > 0)) return false;
     this.error = '';

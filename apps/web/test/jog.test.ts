@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SimGrbl, Streamer, RT } from '@swarf/grbl';
-import { Jogger } from '../src/lib/jog.ts';
+import { MILL, Machine } from '@swarf/cam';
+import { Jogger, jogAxes } from '../src/lib/jog.ts';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A jogger on a simulated mill (real time), with everything written to it recorded. */
-function rig() {
-  const sim = new SimGrbl({ wco: [0, 0, 0], mpos: [0, 0, 0] });
+function rig(axes: 3 | 4 = 3) {
+  const sim = new SimGrbl({ wco: [0, 0, 0], mpos: [0, 0, 0], axes });
   const written: string[] = [];
   const write = sim.write.bind(sim);
   sim.write = async (d: string) => {
@@ -87,5 +88,39 @@ describe('jogging by hand', () => {
     expect(jog.error).toMatch(/travel/);
     expect(lines.filter((l) => l.startsWith('$J=')).every((l) => l.includes('Z-0.500'))).toBe(true);
     expect(lines).toContain('cancel');
+  });
+
+  it('A steps in degrees: one relative jog of that angle, X Y Z stay', async () => {
+    const r = rig(4);
+    await wait(20);
+    expect(await r.jog.step('A', 1, 90, 3600)).toBe(true);
+    await wait(1700);
+    expect(r.sim.a).toBeCloseTo(90, 6);
+    expect(r.sim.pos).toEqual([0, 0, 0]);
+    expect(r.written).toEqual(['$J=G91 G21 A90.000 F3600']);
+    await r.close();
+  });
+
+  it('holding A turns it at the rate in degrees/min and stops on release', async () => {
+    const r = rig(4);
+    await wait(20);
+    void r.jog.hold('A', -1, 1200); // 20°/s
+    await wait(500);
+    const during = r.sim.a;
+    expect(during).toBeLessThan(-7);
+    expect(during).toBeGreaterThan(-10.5);
+    r.jog.release();
+    await wait(330);
+    expect(r.sim.state).toBe('Idle');
+    expect(new Set(r.written.filter((l) => l.startsWith('$J=')))).toEqual(new Set(['$J=G91 G21 A-2.000 F1200']));
+    await r.close();
+  });
+
+  it('A is jogged only on a mill with a rotary, by its letter', () => {
+    const mill = Machine.parse(MILL);
+    expect(jogAxes(mill)).toEqual(['X', 'Y', 'Z']);
+    expect(jogAxes({ ...mill, kind: 'lathe' })).toEqual(['X', 'Z']);
+    expect(jogAxes(Machine.parse({ ...MILL, rotary: { chuckDiameter: 80, chuckLength: 40 } }))).toEqual(['X', 'Y', 'Z', 'A']);
+    expect(jogAxes(Machine.parse({ ...MILL, rotary: { letter: 'B', chuckDiameter: 80, chuckLength: 40 } }))).toEqual(['X', 'Y', 'Z', 'B']);
   });
 });
