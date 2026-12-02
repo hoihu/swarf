@@ -15,10 +15,10 @@ const END = 'M5\nM30\n';
 
 describe('lintGcode', () => {
   it('passes every golden part', () => {
-    expect(golden.length).toBe(13);
+    expect(golden.length).toBe(14);
     // (the round bar in the rotary is read with its rotary: A turns at or above Z32, the home height)
     const round = { letter: 'A' as const, travel: 'continuous' as const, clear: 32 };
-    const rotary = { 'mill/cross-drilled-pin.nc': round, 'mill/collar-set-screws.nc': round, 'mill/pin-two-angles.nc': round, 'mill/hex-flats.nc': round, 'mill/shaft-keyway.nc': round };
+    const rotary = { 'mill/cross-drilled-pin.nc': round, 'mill/collar-set-screws.nc': round, 'mill/pin-two-angles.nc': round, 'mill/hex-flats.nc': round, 'mill/shaft-keyway.nc': round, 'mill/knob-flutes.nc': round };
     for (const { file, kind } of golden) expect(lintGcode(readFileSync(new URL(file, dir), 'utf8'), kind, { rotary: rotary[file as keyof typeof rotary] }), file).toEqual([]);
   });
 

@@ -116,9 +116,9 @@ export function opLabel(op: Operation): string {
     case 'mill_contour_rect':
       return `Contour ${op.side} ${op.w}×${op.h} to Z${op.zBottom}`;
     case 'mill_contour':
-      return `Contour ${op.side} ${op.shape} to Z${op.zBottom}`;
+      return `Contour ${op.side} ${op.shape} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_pocket':
-      return `Pocket ${op.shape} to Z${op.zBottom}`;
+      return `Pocket ${op.shape} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_drill':
       return `Drill ${holeCount(op)} to Z${op.zBottom}${atAngles(op)}`;
     case 'mill_slot':
@@ -126,11 +126,11 @@ export function opLabel(op: Operation): string {
     case 'mill_spot':
       return `Spot ${holeCount(op)} Ø${op.diameter}${atAngles(op)}`;
     case 'mill_chamfer':
-      return `Chamfer ${op.size} mm, ${op.side === 'inside' ? 'inside ' : ''}${op.shape ?? (op.diameter !== undefined ? `Ø${op.diameter}` : `${op.w}×${op.h}`)}`;
+      return `Chamfer ${op.size} mm, ${op.side === 'inside' ? 'inside ' : ''}${op.shape ?? (op.diameter !== undefined ? `Ø${op.diameter}` : `${op.w}×${op.h}`)}${atAngles(op)}`;
     case 'mill_engrave':
-      return `Engrave "${op.text.length > 24 ? `${op.text.slice(0, 23)}…` : op.text}"`;
+      return `Engrave "${op.text.length > 24 ? `${op.text.slice(0, 23)}…` : op.text}"${atAngles(op)}`;
     case 'mill_thread':
-      return `Thread mill ${op.side === 'external' ? 'external ' : ''}M${op.diameter}×${op.pitch}${op.hand === 'left' ? ' LH' : ''}${atCircles(op)} to Z${op.zBottom}`;
+      return `Thread mill ${op.side === 'external' ? 'external ' : ''}M${op.diameter}×${op.pitch}${op.hand === 'left' ? ' LH' : ''}${atCircles(op)} to Z${op.zBottom}${atAngles(op)}`;
   }
 }
 

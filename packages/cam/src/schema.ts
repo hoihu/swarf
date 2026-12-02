@@ -430,6 +430,7 @@ const shapeEntry = {
 const MillContour = z.object({
   type: z.literal('mill_contour'),
   ...common,
+  ...angles,
   shape: z.string().describe('Shape id (an imported drawing)'),
   side: z.enum(['outside', 'inside', 'on']).default('outside').describe('outside: cut the part out (holes in it are cut too); inside: run inside the outline; on: tool centre on the lines (engraving, open paths)'),
   ...depthFields,
@@ -443,6 +444,7 @@ const MillContour = z.object({
 const MillPocket = z.object({
   type: z.literal('mill_pocket'),
   ...common,
+  ...angles,
   shape: z.string().describe('Shape id: its closed loops are the pocket, loops inside them islands that stay'),
   ...depthFields,
   stepover: z.number().gt(0).max(1).default(0.45),
@@ -494,6 +496,7 @@ const MillSpot = z.object({
 const MillChamfer = z.object({
   type: z.literal('mill_chamfer'),
   ...common,
+  ...angles,
   size: pos.describe('Chamfer width, mm (measured on the top face)'),
   shape: z.string().optional().describe('The edge to chamfer: a shape id (an imported drawing), or a rectangle (x, y, w, h), or a circle (cx, cy, diameter)'),
   x: mm.optional(),
@@ -512,6 +515,7 @@ const MillChamfer = z.object({
 const MillEngrave = z.object({
   type: z.literal('mill_engrave'),
   ...common,
+  ...angles,
   text: z.string().min(1).max(200),
   x: mm.describe('Start of the baseline'),
   y: mm,
@@ -526,6 +530,7 @@ const MillEngrave = z.object({
 const MillThread = z.object({
   type: z.literal('mill_thread'),
   ...common,
+  ...angles,
   cx: mm.optional(),
   cy: mm.optional(),
   circles,
