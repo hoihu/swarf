@@ -207,6 +207,11 @@ export class MillMaterial {
   noteWalls = false;
   /** How many times a cell has been cut down by more than a hundredth (for the preview: is it taking metal off?). */
   lowered = 0;
+  /**
+   * Round stock: the heights as this map's own cuts alone left them (RotaryMaterial), lowered with
+   * `h` by every cut; `h` may be lower still, from the cuts at other angles.
+   */
+  own: Float32Array | null = null;
 
   constructor(stock: Extract<Stock, { kind: 'block' }>, cell?: number, start?: { h: Float32Array; spans: Spans } | null) {
     this.cell = cell ?? Math.max(0.2, Math.min(1, Math.max(stock.x, stock.y) / 300));
@@ -299,13 +304,14 @@ export class MillMaterial {
     const c = this.cell;
     const r2 = radius * radius;
     const rim = Math.max(0, radius - c * 1.01) ** 2;
-    const { h, nx, bottom } = this;
+    const { h, nx, bottom, own } = this;
     for (const p of points) {
       const floor = Math.max(p.z + 0, bottom); // (+ 0: never a -0 in the map)
       this.rows(p, radius, (j, a, b, dy) => {
         // a flat cutter without walls to note needs no distance: one level over the whole span
         if (!lift && !walls) {
           for (let k = j * nx + a, e = j * nx + b; k <= e; k++) {
+            if (own && own[k]! > floor) own[k] = floor;
             if (h[k]! > floor + 1e-6) {
               if (h[k]! > floor + 0.01) this.lowered++;
               h[k] = floor;
@@ -317,6 +323,7 @@ export class MillMaterial {
           const fx = (i + 0.5) * c - p.x;
           const d2 = fx * fx + dy * dy;
           const z = lift ? Math.max(p.z + lift(d2), bottom) : floor;
+          if (own && own[k]! > z) own[k] = z;
           const lowered = h[k]! > z + 1e-6;
           if (lowered) {
             if (h[k]! > z + 0.01) this.lowered++;
@@ -366,8 +373,10 @@ export class MillMaterial {
 /**
  * Round stock in a rotary (X0 its left end, Y0 Z0 on the axis): a height map per angle of A, each
  * over the bar's box and started from the round bar (the circle's top; outside it no metal).
- * Cuts made at one angle are not yet seen at another: the bar is taken as uncut there, the
- * careful side for every check (they see more metal, not less).
+ * Each map keeps its own cuts apart (`own`); when the part comes to an angle after cuts at others,
+ * its map is sampled again from them: a point is metal if it lies under every angle's own cuts,
+ * turned into that angle's frame. So the part is as every angle left it, to a grid cell, with
+ * hollows under a column's top taken for solid; nothing is resampled from a resampled map.
  */
 export class RotaryMaterial {
   readonly r: number;
@@ -376,6 +385,11 @@ export class RotaryMaterial {
   noteWalls = false;
   readonly #stock: Extract<Stock, { kind: 'block' }>;
   readonly #maps = new Map<number, MillMaterial>();
+  /** Angles cut at, and maps to sample again before they are next read. */
+  readonly #cut = new Set<number>();
+  readonly #stale = new Set<number>();
+  /** The angle the program is at: its map is not sampled again while the cuts there go on. */
+  #now: number | null = null;
 
   constructor(stock: Extract<Stock, { kind: 'round' }>) {
     this.r = stock.diameter / 2;
@@ -383,7 +397,7 @@ export class RotaryMaterial {
     this.cell = this.at(0).cell;
   }
 
-  /** The height map of the part turned to angle `a` (its Y is shifted by the radius: 0 is the bar's front). */
+  /** The height map of the part turned to angle `a`, with the cuts at every angle (its Y is shifted by the radius: 0 is the bar's front). */
   at(a: number): MillMaterial {
     let m = this.#maps.get(a);
     if (!m) {
@@ -393,21 +407,75 @@ export class RotaryMaterial {
         const top = Math.abs(y) < this.r ? Math.sqrt(this.r * this.r - y * y) : m.bottom;
         m.h.fill(top, j * m.nx, (j + 1) * m.nx);
       }
+      m.own = m.h.slice();
       this.#maps.set(a, m);
+      this.#stale.add(a);
     }
+    if (this.#stale.delete(a)) this.#carry(a, m);
     m.noteWalls = this.noteWalls;
     return m;
+  }
+
+  /** The map at `a` for the program's moves: sampled again only on coming to `a` from another angle. */
+  #use(a: number): MillMaterial {
+    if (a === this.#now) return this.#maps.get(a)!;
+    this.#now = a;
+    return this.at(a);
+  }
+
+  /** Map `m` at angle `a` from its own cuts and the other angles' (each lowers it only where it cut). */
+  #carry(a: number, m: MillMaterial): void {
+    const others = [...this.#maps].filter(([b]) => b !== a && this.#cut.has(b)).map(([b, o]) => ({ c: Math.cos(((b - a) * Math.PI) / 180), s: Math.sin(((b - a) * Math.PI) / 180), h: o.own! }));
+    if (!others.length) return;
+    const { nx, ny, cell, bottom, h } = m;
+    const own = m.own!;
+    const r = this.r;
+    // under every other angle's cuts (+A turns the top to the back: y' = y cos + z sin), its two nearest rows taken at their higher
+    const metal = (i: number, y: number, z: number) => {
+      for (const o of others) {
+        const f = (y * o.c + z * o.s + r) / cell - 0.5;
+        const j0 = Math.min(ny - 1, Math.max(0, Math.floor(f)));
+        const j1 = Math.min(ny - 1, j0 + 1);
+        if (-y * o.s + z * o.c > Math.max(o.h[j0 * nx + i]!, o.h[j1 * nx + i]!) + 1e-6) return false;
+      }
+      return true;
+    };
+    for (let j = 0; j < ny; j++) {
+      const y = (j + 0.5) * cell - r;
+      const low = -Math.sqrt(Math.max(0, r * r - y * y));
+      for (let i = 0, k = j * nx; i < nx; i++, k++) {
+        let z = own[k]!;
+        h[k] = z;
+        if (z <= bottom + 1e-6 || metal(i, y, z)) continue;
+        // down the column to the first metal, then the top between it and the air above, kept on the air's side
+        let air = z;
+        while (z > low && !metal(i, y, (z = Math.max(low, z - cell)))) air = z;
+        if (!metal(i, y, z)) {
+          h[k] = bottom;
+          continue;
+        }
+        for (let n = 0; n < 5; n++) {
+          const mid = (z + air) / 2;
+          if (metal(i, y, mid)) z = mid;
+          else air = mid;
+        }
+        h[k] = air;
+      }
+    }
   }
 
   #shift = (p: Vec3): Vec3 => ({ x: p.x, y: p.y + this.r, z: p.z });
 
   hit(p: Vec3, tool: Tool, a = 0): Hit | null {
-    const h = this.at(a).hit(this.#shift(p), tool);
+    const h = this.#use(a).hit(this.#shift(p), tool);
     return h && { ...h, at: p };
   }
 
   cutPath(points: Vec3[], tool: Tool, a = 0): number {
-    return this.at(a).cutPath(points.map(this.#shift), tool);
+    const m = this.#use(a);
+    this.#cut.add(a);
+    for (const b of this.#maps.keys()) this.#stale.add(b);
+    return m.cutPath(points.map(this.#shift), tool);
   }
 
   /** The top of the metal at (x, y) with the part at angle `a` (the bar's bottom, -r, where none is left). */

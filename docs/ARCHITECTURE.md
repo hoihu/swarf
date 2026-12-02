@@ -75,7 +75,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   and at each tool change, and lints a rotary job's text with its rotary.
 - **Material model** (`cam/src/sim.ts`): lathe = outer and bore radius per 0.05 mm slice of Z;
   mill = a height map; round stock = `RotaryMaterial`, a height map per angle of A started from
-  the bar (cuts at one angle are not yet seen at another: the careful side). Fast enough to rerun
+  the bar. Each map keeps its own cuts apart; when A comes to an angle after cuts at others, its
+  map is sampled again from them (a point is metal if it lies under every angle's own cuts, turned
+  into that angle's frame), so a hole drilled from 0° is air at 180°. To a grid cell, the top of
+  each column only (a hollow under it is taken for solid), the higher of two cells where it falls
+  between them: never less metal than was really left. Fast enough to rerun
   on every edit and while scrubbing.
 - **Materials** (`cam/src/materials.ts`, `feeds.ts`): a small table of conservative hobby-machine
   cutting data per workpiece material and kind of cut, for HSS and carbide; `cuttingData(tool,
