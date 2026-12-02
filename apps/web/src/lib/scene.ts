@@ -115,7 +115,33 @@ export interface PathGeometry {
   vertexEnd: number[];
 }
 
-/** All moves as line segments with per-vertex colours (rapids orange, feeds blue, the selected operation highlighted). */
+/**
+ * A point where the tool is with the part turned to `deg`, on the part as it stands at A0 (the
+ * inverse of +A, which turns the top to the back: y' = y cos A + z sin A).
+ */
+function onPart(p: Vec3, deg: number): Vec3 {
+  const c = Math.cos((deg * Math.PI) / 180);
+  const s = Math.sin((deg * Math.PI) / 180);
+  return { x: p.x, y: p.y * c - p.z * s, z: p.y * s + p.z * c };
+}
+
+/** The angle of A after the first k moves, for k = 0 … the number of moves (all 0 without a rotary). */
+export function anglesOf(program: Program): number[] {
+  const out = [0];
+  for (const { move, a } of walk(program)) out.push(move.type === 'rapid' && move.a !== undefined ? move.a : a);
+  return out;
+}
+
+/** Turn the part (or its toolpath, drawn on it as at A0) to `deg` of A: about the work's X axis, which is the scene's. */
+export function turnTo(o: THREE.Object3D, deg: number): void {
+  o.rotation.x = (-deg * Math.PI) / 180;
+}
+
+/**
+ * All moves as line segments with per-vertex colours (rapids orange, feeds blue, the selected
+ * operation highlighted). With a rotary each move is drawn on the part at A0, as at the angle it
+ * is cut at (turnTo turns it with the part).
+ */
 export function pathGeometry(program: Program, selectedOp: string | null): PathGeometry {
   const lathe = program.kind === 'lathe';
   const pos: number[] = [];
@@ -127,16 +153,17 @@ export function pathGeometry(program: Program, selectedOp: string | null): PathG
     pos.push(p.x, p.y, p.z, q.x, q.y, q.z);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
   };
-  for (const { seg, from, move } of walk(program)) {
+  for (const { seg, from, move, a: deg } of walk(program)) {
     const op = program.segments[seg]!.opId;
     const c = move.type === 'rapid' ? COLORS.rapid : op === selectedOp ? COLORS.selected : COLORS.feed;
+    const on = (p: Vec3) => (deg ? onPart(p, deg) : p);
     if (move.type === 'arc') {
       let a = from;
       for (const p of arcPoints(from, move, 0.4)) {
-        push(a, p, c);
+        push(on(a), on(p), c);
         a = p;
       }
-    } else push(from, move.to, c);
+    } else push(on(from), on(move.to), c);
     vertexEnd.push(pos.length / 3);
   }
   const geometry = new THREE.BufferGeometry();
@@ -609,33 +636,26 @@ export function millMesh(m: MillMaterial, look: WorkLook = PLAIN): THREE.Group {
 }
 
 /**
- * Round stock in the rotary as the material model leaves it at A0, cut from above: the upper half
- * from the height map, the lower half its mirror, there where the cut above did not reach below
- * the axis (a hole drilled through shows from both sides). Along X from X0, on the axis.
+ * Round stock in the rotary as the material model leaves it, drawn as it stands at A0: the upper
+ * half from the height map at 0, the lower half from the map at 180 turned over (each as seen from
+ * above, so what lies under an overhang shows as metal). Along X from X0, on the axis.
  */
 export function roundMesh(m: RotaryMaterial, look: WorkLook = PLAIN): THREE.Group {
-  const map = m.at(0);
   const group = new THREE.Group();
-  for (const lower of [false, true]) {
+  for (const a of [0, 180]) {
+    const map = m.at(a);
     const half = new MillMaterial({ kind: 'block', x: map.sx, y: map.sy, z: m.r, top: m.r }, map.cell);
-    for (let j = 0; j < map.ny; j++) {
-      const y = (j + 0.5) * map.cell - m.r;
-      const s = Math.sqrt(Math.max(0, m.r * m.r - y * y));
-      for (let i = 0; i < map.nx; i++) {
-        const h = map.h[j * map.nx + i]!;
-        half.h[j * map.nx + i] = lower ? (h > 1e-3 - s ? s : 0) : Math.max(0, h);
-      }
-    }
-    if (!lower) {
-      half.ex.set(map.ex);
-      half.ey.set(map.ey);
-    }
+    for (let k = 0; k < half.h.length; k++) half.h[k] = Math.max(0, map.h[k]!);
+    half.ex.set(map.ex);
+    half.ey.set(map.ey);
     // all of it the raw colour: the bar's round top is not a cut floor
     const g = millMesh(half, { ...look, raw: look.color });
     for (const c of [...g.children]) if ((c as THREE.LineSegments).isLineSegments) g.remove(c); // the block outline
     g.position.z = m.r; // the map's Y0 is the bar's front, the work's is on the axis
-    if (lower) g.scale.y = -1;
-    group.add(g);
+    const turned = new THREE.Group();
+    turnTo(turned, -a); // the map at a is the part turned by a: turned back
+    turned.add(g);
+    group.add(turned);
   }
   return group;
 }
