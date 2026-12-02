@@ -42,12 +42,14 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   is the 3-axis mill. With it the mill takes round stock (`kind: 'round'`, `diameter`, `length`
   out of the jaws): X0 its left end, Y0 Z0 on the axis, A0 where the operator set it
   (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, and the clear
-  height above both). So far only `mill_drill`, `mill_spot`, `mill_face`, `mill_slot` and the two simple pockets work on it, from above, the
+  height above both). Every mill operation but `mill_contour_rect` works on it, from above, the
   bar's top as their top (`mill_face` cuts a flat from `x0` to `x1` with its floor at `z`, in
   passes across the bar from the air beside it, stepping along X; a flat leaves the top the
-  operations after it start from as it was; `mill_slot`, `mill_pocket_rect` and
-  `mill_pocket_circle` make the moves they make on a block whose top is the bar's, so their Z
-  numbers are from the axis and the depth from the bar's top; the review notes
+  operations after it start from as it was; the others make the moves they make on a block
+  whose top is the bar's, so their Z
+  numbers are from the axis and the depth from the bar's top; `mill_contour` `outside` through
+  the bar and `follow` are refused, as nothing holds a piece cut out and the probed top is a
+  block's; the review notes
   `ROTARY_HELD_BY_MOTOR` for a cut deeper than one pass more than half a radius off the axis when
   the rotary has no clamp), at the angle `a` (default 0) or at `around.count` angles evenly round
   from `around.start`, each taken into 0…360; home is over the middle of the bar above the clear

@@ -74,8 +74,12 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   const stock = job.stock;
   if (stock.kind === 'bar') throw new CamError('mill operation needs block stock');
   // round stock in the rotary: from above, at the angle generate turned it to, as on a block whose top is the bar's (Z0 on the axis)
-  const onRound = ['mill_drill', 'mill_spot', 'mill_face', 'mill_slot', 'mill_pocket_rect', 'mill_pocket_circle'];
-  if (stock.kind === 'round' && !onRound.includes(op.type)) throw new CamError(`${op.type} does not work on round stock yet: only ${onRound.join(', ')} do`);
+  if (stock.kind === 'round') {
+    if (op.type === 'mill_contour_rect') throw new CamError('mill_contour_rect does not work on round stock: use mill_pocket_rect, or mill_contour with a drawing');
+    if ('follow' in op && op.follow) throw new CamError('follow does not work on round stock: the top touched on the machine is a block\'s; leave follow off');
+    // (nothing holds a piece cut out of a bar in the rotary: it would fly off or jam the cutter)
+    if (op.type === 'mill_contour' && op.side === 'outside' && op.zBottom <= -stock.diameter / 2 + 1e-9) throw new CamError(`a contour outside to Z${op.zBottom} goes through the bar (Ø${stock.diameter}) and nothing holds the piece cut out: stop above Z${-stock.diameter / 2}, or cut it out on a block`);
+  }
   const top = stock.kind === 'block' ? stock.top : stock.diameter / 2;
   const safeZ = millSafeZ(job);
   const d = tool.diameter;
