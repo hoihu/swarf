@@ -61,8 +61,10 @@ describe('golden hex-flats: hex 17 across flats on Ø20', () => {
       expect(m.topAt(15, 0, at)).toBeCloseTo(8.5, 1);
       expect(m.topAt(28, 4.5, at)).toBeCloseTo(8.5, 1);
     }
-    // the corner of the hex (30° off a flat) is not cut, nor the bar before X5
-    expect(m.topAt(15, 0, 30)).toBeCloseTo(10, 1);
+    // at 30° the corner of the hex is on top, as the flats either side left it (A9): 8.5 / cos 30°
+    // on the ridge, 0.1 lower at the cell's centre (Y0.1); the bar before X5 is not cut
+    expect(m.topAt(15, 0, 30)).toBeCloseTo(8.5 / Math.cos(Math.PI / 6) - 0.1 * Math.tan(Math.PI / 6), 1);
+    expect(m.topAt(15, 0, 30)).toBeGreaterThanOrEqual(8.5 / Math.cos(Math.PI / 6) - 0.1 * Math.tan(Math.PI / 6) - 1e-3);
     expect(m.topAt(3, 0, 0)).toBeCloseTo(10, 1);
   });
 });
