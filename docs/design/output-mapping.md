@@ -11,7 +11,9 @@ particular machine, wiring or controller build; see [Decisions](#decisions-2026-
 
 - `emit.ts` writes no M7/M8/M9. Every program runs dry.
 - The grbl simulator (`packages/grbl/src/sim.ts`) knows M7, M8, M9 (`flood`, `mist`, `A:FM` in the
-  status) and clears them on reset. It does not know M62–M65: today it answers `ok` and does nothing.
+  status) and clears them on reset. Since M8b it also knows M64/M65 P n (at once) and M62/M63 P n
+  (with the next move) on `aux`, refuses a P beyond `auxOutputs` (default 4) and M7 with `m7: false`,
+  and clears aux on reset unless `resetClearsAux: false`.
 - The preview's coolant is a look setting (`workshop/look.svelte.ts`, saved in localStorage): with
   it on, every cut gets a hose and a stream, whatever the program says.
 - The line laser is hard-wired to M8/M9 (`camera/laserscan.svelte.ts`, README "Line laser"). If a
