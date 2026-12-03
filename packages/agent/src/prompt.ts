@@ -6,7 +6,7 @@ import { formatDiagnostics } from './tools.ts';
 
 /** How to build jobs: shared by the in-app agent and the MCP instructions for Claude Code. */
 export const CAM_GUIDE = `Conventions:
-- Units are millimetres. Lathe: sizes are diameters, Z0 is the finished front face, negative Z goes towards the chuck; the stock's raw face is a little in front of Z0 (stock.front). Mill: X0 Y0 is the stock's front-left corner, Z0 the top after facing, negative Z goes down.
+- Units are millimetres. Lathe: sizes are diameters, Z0 is the finished front face, negative Z goes towards the chuck; the stock's raw face is a little in front of Z0 (stock.front). Mill: X0 Y0 is the stock's front-left corner, Z0 the top after facing, negative Z goes down; round stock in a rotary: X0 the bar's left end, Y0 Z0 on the axis.
 - Use the tool table as it is. If an operation needs a tool that is not there, ask the user or describe what is missing; add a tool with set_tool only when the user has told you about it.
 - Speeds, feeds and depth per pass come from the workpiece material (workMaterial: aluminium, free_cutting_steel, steel, stainless, brass, plastic) and the tool (HSS or carbide); a tool's own vc, feed or maxDoc override the table. When the user names the material, set it with set_stock (the closest class for workMaterial, the grade in material: e.g. steel + "C45", free_cutting_steel + "1.0718"). If the material is not given, the job assumes aluminium: say so when it matters (steel, stainless). Override rpm/feed on an operation only for a reason (the user asked, a thin part chatters).
 
@@ -20,6 +20,7 @@ How to build a job:
 - Holes: lathe_drill on centre, then lathe_bore with the boring bar (it needs a hole at least as big as its minimum bore, and reaches only so deep). Internal thread: drill, bore to the minor diameter (D − 1.0825 × pitch, e.g. Ø8.38 for M10), then lathe_thread with side internal and the internal threading bar.
 - Mill pockets and contours take "finish" (mm left on the walls by the levels, taken off in one pass at full depth; 0.2 is usual, 0 for none) and "direction" (climb by default; conventional for a machine with backlash in its screws). Use finish 0.2 where the walls matter (fits, visible faces) and the flutes are as long as the cut is deep; leave it 0 for roughing out or a cut deeper than the flutes.
 - A feature on a face the tool cannot reach from above (a hole in the side, the underside) needs another clamping: on the mill, add_setup turns the block and starts a new setup with its own zero (X0 Y0 at the front-left corner of the block as it then lies, Z0 on its top). Plan the setups before the operations: do in one setup everything that must line up with each other; in the first, cut the faces the block will be pushed against in the next; do not cut away what the next setup must be clamped on. When you carry a position over a turn, convert it with the corners add_setup reports; say in words which way the block is turned, and put it in the setup's notes (set_stock notes) with what it is pushed against.
+- Rotary (4th axis): when the mill has a rotary (a rotary line in the job state) and the part is round with features on several sides (flats, a hex or square, cross holes, keyways, flutes round a knob), make it a rotary job: set_stock with kind round (diameter, length out of the jaws) instead of turning a block over with add_setup; it is one setup. X0 is the bar's left end, Y0 and Z0 are on the axis of rotation, so depths are measured from the axis (a 3.5 mm deep keyway in a Ø20 bar has zBottom 6.5; a flat's z is its distance from the axis). Each operation is cut from above with the part turned to its angle: a (degrees, A0 where the operator set it, default 0), or around { count, start } for the same cut at count angles evenly round (a hex is mill_face around count 6). The tool rises to the clear height before every turn of A. Order: the bar must run true first (turned round on the lathe, its end faced); then flats, then the holes and slots in them, spotted before drilled. Without a rotary there is no round stock: say so rather than faking it with a block.
 - Pockets take "strategy": rings (the default: passes parallel to the wall, level by level) or adaptive (a small bite beside the cutter, "load" × its diameter, over the whole depth of the flutes, spreading from a helix where there is most room). Use adaptive for pockets deeper than about one cutter diameter, in steel or stainless, or when the user asks for it or for less load on the machine; keep rings for shallow pockets and for pockets hardly wider than the tool (adaptive refuses those). With adaptive, stepDown is the height of a level (default: the flutes' length, two diameters at most).
 - Pointed cutters (chamfer mills, V-bits, spot drills, engravers) are tools of type "chamfer" with their "angle" (the included angle, 90 by default) and "tipDiameter"; mill_spot, mill_chamfer and mill_engrave need one (engraving also works with a small end mill). A chamfer on the outside of a part needs the wall beside the edge cut first (contour, then chamfer), or the whole cone is buried (DOC_HIGH). Spot before drilling where the hole's position matters; a spot 0.5 mm wider than the hole chamfers it.
 - Threads on the mill are thread-milled (mill_thread, tool type "threadmill"): drill the core hole first (nominal diameter less the pitch: M8×1.25 → Ø6.8), deeper than the thread. There is no tapping cycle (it needs a synchronised spindle or a floating holder; a hand tap in the spotted, drilled hole is the alternative, and worth suggesting for small threads).
@@ -44,6 +45,12 @@ function stockText(job: Job): string {
   return s.kind === 'bar' ? `bar Ø${s.diameter}, ${s.stickout} mm out of the chuck, raw face at Z${s.front}` : `block ${s.x}×${s.y}×${s.z}, raw top at Z${s.top}`;
 }
 
+/** The angle an operation on round stock is cut at, as typed (none: A0). */
+function angleText(o: Job['operations'][number]): string {
+  const t = o as { a?: number; around?: { count: number; start?: number } };
+  return t.around ? `A ${t.around.count} × round from ${t.around.start ?? 0}°` : `A${t.a ?? 0}°`;
+}
+
 export function formatJobContext(job: Job): string {
   const m = job.machine;
   const a = analyze(job);
@@ -61,7 +68,8 @@ export function formatJobContext(job: Job): string {
       (m.chuckMaxRpm ? `, chuck ≤ ${m.chuckMaxRpm} rpm` : ''),
   );
   const r = m.rotary;
-  if (r) lines.push(`rotary: ${r.letter} along X, chuck on the ${r.chuckSide} Ø${r.chuckDiameter} × ${r.chuckLength} mm, +${r.letter} turns the top to the ${r.positive === 'top-to-back' ? 'back' : 'front'}; no operation uses it yet`);
+  const round = !!r && m.kind === 'mill' && job.stock.kind === 'round';
+  if (r) lines.push(`rotary: ${r.letter} along X, chuck on the ${r.chuckSide} Ø${r.chuckDiameter} × ${r.chuckLength} mm, +${r.letter} turns the top to the ${r.positive === 'top-to-back' ? 'back' : 'front'}; ${round ? "the round stock turns to each operation's angle" : 'no operation uses it yet'}`);
   const mat = MATERIALS[job.workMaterial];
   lines.push(`stock: ${stockText(job)}; material: ${job.workMaterial} (${mat.name}${job.material ? `, ${job.material}` : ''}), speeds and feeds from it`);
   lines.push('tools:');
@@ -108,7 +116,7 @@ export function formatJobContext(job: Job): string {
     for (const o of job.operations) {
       const { id, type, label, ...rest } = o;
       void label;
-      lines.push(`  ${id} ${type}: ${opLabel(o)} ${JSON.stringify(rest)}`);
+      lines.push(`  ${id} ${type}${round ? ` (${angleText(o)})` : ''}: ${opLabel(o)} ${JSON.stringify(rest)}`);
     }
   } else lines.push('operations: none yet');
   lines.push(formatDiagnostics(a.diagnostics));

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, analyze, emit, emptyJob, errorsOf, type Job } from '@swarf/cam';
+import { EXAMPLES, analyze, emit, emptyJob, errorsOf, openJobFile, Operation, type Job } from '@swarf/cam';
 import { toApi as anthropicApi } from '../src/providers/anthropic.ts';
 import { toApi as openaiApi } from '../src/providers/openai.ts';
-import { SYSTEM_PROMPT, Agent, CAM_TOOLS, formatJobContext, DEMO_FALLBACK, DEMO_SCRIPTS, ScriptedProvider, runCamTool, type AgentEvent, type Block, type JobPort, type Script } from '../src/index.ts';
+import { MCP_INSTRUCTIONS, SYSTEM_PROMPT, Agent, CAM_TOOLS, formatJobContext, DEMO_FALLBACK, DEMO_SCRIPTS, ScriptedProvider, runCamTool, type AgentEvent, type Block, type JobPort, type Script } from '../src/index.ts';
 
 function port(job: Job): JobPort & { job: Job } {
   const p = { job, get: () => p.job, set: (j: Job) => (p.job = j) };
@@ -17,6 +17,8 @@ async function turn(agent: Agent, text: string): Promise<AgentEvent[]> {
 }
 
 const use = (name: string, input: unknown): Block => ({ type: 'tool_use', id: '', name, input });
+/** A rotary part from the CAM package's goldens. */
+const rotaryPart = (name: string): Job => openJobFile(readFileSync(new URL(`../../cam/test/parts/mill/${name}.json`, import.meta.url), 'utf8'));
 
 describe('tools', () => {
   it('have plain object schemas', () => {
@@ -167,6 +169,50 @@ describe('the rotary in the job state', () => {
     const ctx = formatJobContext({ ...job, machine: { ...job.machine, rotary: { letter: 'A', along: 'x', chuckSide: 'left', positive: 'top-to-back', chuckDiameter: 80, chuckLength: 40, maxRate: 3600, accel: 720, travel: 'continuous', holding: 'motor', approach: 'positive' } } });
     expect(ctx).toMatch(/^rotary: A along X, chuck on the left Ø80 × 40 mm, \+A turns the top to the back; no operation uses it yet$/m);
   });
+
+  it('a rotary job names the rotary and the angle of every operation', () => {
+    const job = rotaryPart('pin-two-angles');
+    const ctx = formatJobContext({ ...job, operations: [...job.operations, Operation.parse({ id: 'op5', type: 'mill_face', tool: 3, z: 5, x0: 30, x1: 40, around: { count: 6 } }), Operation.parse({ id: 'op6', type: 'mill_spot', tool: 4, points: [{ x: 20, y: 0 }], diameter: 3 })] });
+    expect(ctx).toMatch(/^rotary: A along X, chuck on the left Ø60 × 40 mm, \+A turns the top to the back; the round stock turns to each operation's angle$/m);
+    expect(ctx).toMatch(/^ {2}op2 mill_spot \(A90°\): /m);
+    expect(ctx).toMatch(/^ {2}op5 mill_face \(A 6 × round from 0°\): /m);
+    expect(ctx).toMatch(/^ {2}op6 mill_spot \(A0°\): /m);
+  });
+
+  it('a block job lists its operations as before', () => {
+    expect(formatJobContext(EXAMPLES.mill())).toMatch(/^ {2}op1 mill_face: /m);
+  });
+});
+
+describe('the rotary in the prompt', () => {
+  it('the in-app prompt and the MCP instructions say the same of it', () => {
+    for (const text of [SYSTEM_PROMPT, MCP_INSTRUCTIONS]) {
+      expect(text).toContain('round stock in a rotary: X0 the bar\'s left end, Y0 Z0 on the axis');
+      expect(text).toMatch(/- Rotary \(4th axis\): .*around \{ count, start \}.*then flats, then the holes/);
+    }
+  });
+});
+
+describe('set_stock with round stock', () => {
+  const round = { stock: { kind: 'round', diameter: 20, length: 40 } };
+
+  it('takes a round bar on a mill with a rotary', () => {
+    const p = port({ ...rotaryPart('hex-flats'), stock: { kind: 'round', diameter: 12, length: 30 } });
+    const r = runCamTool(p, 'set_stock', round)!;
+    expect(r.isError).toBe(false);
+    expect(r.content).toMatch(/^stock: round bar Ø20, 40 mm out of the rotary's chuck/);
+    expect(p.job.stock).toEqual({ kind: 'round', diameter: 20, length: 40 });
+  });
+
+  it('refuses it on a lathe and on a mill without a rotary, and leaves the job alone', () => {
+    for (const job of [emptyJob('lathe'), EXAMPLES.mill()]) {
+      const p = port(job);
+      const r = runCamTool(p, 'set_stock', round)!;
+      expect(r.isError).toBe(true);
+      expect(r.content).toMatch(/needs a mill with a rotary/);
+      expect(p.job).toBe(job);
+    }
+  });
 });
 
 describe('review', () => {
@@ -218,6 +264,14 @@ describe('agent loop', () => {
     await turn(agent, 'pocket 30 x 20 x 4');
     const last = p.job.operations.at(-1)!;
     expect(last).toMatchObject({ type: 'mill_pocket_rect', w: 30, h: 20, zBottom: -4, x: 25, y: 15 });
+  });
+
+  it('runs the hex demo on round stock in the rotary', async () => {
+    const p = port({ ...rotaryPart('hex-flats'), operations: [] });
+    const agent = new Agent({ provider: new ScriptedProvider(DEMO_SCRIPTS), job: p });
+    await turn(agent, 'hex 17 across flats, 15 long');
+    expect(p.job.operations).toMatchObject([{ type: 'mill_face', tool: 2, z: 8.5, x0: 15, x1: 30, around: { count: 6 } }]);
+    expect(errorsOf(analyze(p.job).diagnostics)).toEqual([]);
   });
 
   it('does not finish while the job has errors', async () => {

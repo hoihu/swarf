@@ -10,9 +10,14 @@ const use = (name: string, input: unknown): Block => ({ type: 'tool_use', id: ''
 const say = (text: string): Block => ({ type: 'text', text });
 
 /** The stock as the job state shows it to the model. */
-function stockFrom(messages: Message[]): { bar?: { d: number; out: number }; block?: { x: number; y: number; z: number } } {
+function stockFrom(messages: Message[]): { bar?: { d: number; out: number }; block?: { x: number; y: number; z: number }; round?: { d: number; len: number; left: boolean; endmill?: number } } {
   const first = messages.findLast((m) => m.role === 'user' && m.content.some((b) => b.type === 'text' && b.text.includes('<job_state>')));
   const text = first?.content.map((b) => (b.type === 'text' ? b.text : '')).join('\n') ?? '';
+  const round = text.match(/stock: round bar Ø([\d.]+), ([\d.]+) mm out/);
+  if (round) {
+    const endmill = text.match(/^ {2}T(\d+) endmill/m);
+    return { round: { d: Number(round[1]), len: Number(round[2]), left: !/chuck on the right/.test(text), ...(endmill ? { endmill: Number(endmill[1]) } : {}) } };
+  }
   const bar = text.match(/stock: bar Ø([\d.]+), ([\d.]+) mm out/);
   if (bar) return { bar: { d: Number(bar[1]), out: Number(bar[2]) } };
   const block = text.match(/stock: block ([\d.]+)×([\d.]+)×([\d.]+)/);
@@ -60,7 +65,27 @@ export const DEMO_SCRIPTS: Script[] = [
       [say('Added the pocket. The endmill ramps into each level at 3°, so it does not need to be centre-cutting.')],
     ],
   },
+  {
+    name: 'hex',
+    match: /\b(hex|sechskant)\b/i,
+    steps: [
+      ({ userText, messages }) => {
+        const s = stockFrom(messages).round;
+        if (!s) return [say('This demo mills a hex on round stock in the rotary; set up a mill with a rotary and a round bar first.')];
+        if (!s.endmill) return [say('The tool table has no end mill for the flats.')];
+        const [across = Math.floor(s.d * 0.85), len = Math.min(15, s.len - 5)] = nums(userText);
+        if (across >= s.d) return [say(`A hex ${across} across flats does not come out of the Ø${s.d} bar.`)];
+        if (len > s.len) return [say(`${len} mm is longer than the ${s.len} mm out of the chuck.`)];
+        const [x0, x1] = s.left ? [s.len - len, s.len] : [0, len];
+        return [
+          say(`Plan: six flats, ${across} across, over the ${len} mm at the free end of the bar, the part turned 60° between them.`),
+          use('add_operation', { operation: { type: 'mill_face', tool: s.endmill, z: across / 2, x0, x1, around: { count: 6 } } }),
+        ];
+      },
+      [say('Added the hex: the tool rises to the clear height before each turn of A. Check which way +A turns and that the bar runs true before you run it.')],
+    ],
+  },
 ];
 
 export const DEMO_FALLBACK =
-  'This is the offline demo: it only knows two requests, e.g. "turn a pin Ø16 x 25" (lathe) or "pocket 30 x 20 x 5" (mill). Add an API key in Settings to talk to a real model.';
+  'This is the offline demo: it only knows three requests, e.g. "turn a pin Ø16 x 25" (lathe), "pocket 30 x 20 x 5" (mill) or "hex 17 across" (round stock in the rotary). Add an API key in Settings to talk to a real model.';

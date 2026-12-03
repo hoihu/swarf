@@ -9,12 +9,12 @@
  },
  {
   "name": "set_stock",
-  "description": "Set the raw stock (a bar on the lathe, a block on the mill) and/or the workpiece material. The material sets speeds, feeds and depth per pass for every operation.",
+  "description": "Set the raw stock (a bar on the lathe, a block on the mill, round stock in the rotary on a mill with one) and/or the workpiece material. The material sets speeds, feeds and depth per pass for every operation.",
   "input_schema": {
    "type": "object",
    "properties": {
     "stock": {
-     "description": "The raw stock (leave out to change only the material)",
+     "description": "The raw stock (leave out to change only the material): bar on the lathe, block on the mill, round (a bar in the rotary's chuck) on a mill with a rotary",
      "oneOf": [
       {
        "type": "object",
@@ -71,6 +71,29 @@
         "x",
         "y",
         "z"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "const": "round"
+        },
+        "diameter": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "length": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "Length out of the rotary chuck's jaws"
+        }
+       },
+       "required": [
+        "kind",
+        "diameter",
+        "length"
        ]
       }
      ]
