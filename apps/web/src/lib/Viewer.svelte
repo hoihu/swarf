@@ -3,7 +3,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, rotaryOf, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
-  import { drawingLines, latheMesh, millMesh, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, type PathGeometry } from './scene.ts';
+  import { anglesOf, drawingLines, latheMesh, millMesh, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, turnTo, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
   import { SURROUNDS, cover, makeSurround, type Surround } from './workshop/surround.ts';
@@ -56,6 +56,8 @@
   let tool: THREE.Object3D | null = null;
   let toolKey = '';
   let tips: { p: Vec3; tool: number; cut: boolean; rpm: number }[] = [];
+  /** The angle of A after the first k moves (all 0 without a rotary): the part and its toolpath are turned to it. */
+  let angles: number[] = [0];
   /** Each move as walked: where it starts, and the move. */
   let moves: { from: Vec3; move: Move }[] = [];
   /** Program time at the end of each move, seconds: length over feed, rapids at the machine's rapid rate. */
@@ -323,6 +325,7 @@ float freshCut() {
     dispose(doneLines);
     dispose(todoLines);
     path = pathGeometry(program, selected);
+    angles = anglesOf(program);
     doneLines = new THREE.LineSegments(path.geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
     todoLines = new THREE.LineSegments(path.geometry.clone(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22 }));
     world.add(todoLines, doneLines);
@@ -497,6 +500,7 @@ float freshCut() {
       mesh.material = kept;
     });
     setGround();
+    turnPart();
     if (part) {
       part.visible = !overlay;
       world.add(part);
@@ -575,6 +579,13 @@ float freshCut() {
     const n = path.vertexEnd.at(-1) ?? 0;
     doneLines.geometry.setDrawRange(0, end);
     todoLines.geometry.setDrawRange(end, n - end);
+    turnPart();
+  }
+
+  /** Round stock: the part and its toolpath (drawn on it as at A0) turned to the program's A after `at` moves. */
+  function turnPart(): void {
+    const deg = angles[Math.min(at, angles.length - 1)] ?? 0;
+    for (const o of [part, doneLines, todoLines]) if (o) turnTo(o, deg);
   }
 
   // ---- the viewpoint: presets, and the one the user left it at (kept per kind of machine) ----

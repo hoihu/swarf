@@ -5,9 +5,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { EXAMPLES, RotaryMaterial, generate, millWithRotary, openJobFile, rotaryOf, simulate } from '@swarf/cam';
+import { EXAMPLES, RotaryMaterial, generate, millWithRotary, openJobFile, rotaryOf, simulate, walk } from '@swarf/cam';
 import { stockKinds, switchStock } from '../src/lib/form.ts';
-import { rotaryChuck, roundMesh } from '../src/lib/scene.ts';
+import { anglesOf, pathGeometry, rotaryChuck, roundMesh, toScene, turnTo } from '../src/lib/scene.ts';
 
 const pin = () => openJobFile(readFileSync(new URL('../../../packages/cam/test/parts/mill/cross-drilled-pin.json', import.meta.url), 'utf8'));
 
@@ -86,5 +86,79 @@ describe('the round bar in the preview', () => {
     expect(box.max.x).toBeCloseTo(0);
     expect(box.max.y).toBeCloseTo(30);
     expect(box.max.z).toBeCloseTo(30);
+  });
+});
+
+const hex = () => openJobFile(readFileSync(new URL('../../../packages/cam/test/parts/mill/hex-flats.json', import.meta.url), 'utf8'));
+const rotaryOfJob = (job: ReturnType<typeof hex>): RotaryMaterial => {
+  const m = simulate(job, generate(job).program, Infinity, { walls: true }).material;
+  if (!(m instanceof RotaryMaterial)) throw new Error('no rotary material');
+  return m;
+};
+/** Scene → work: (x, y, z) → (x, −z, y). */
+const work = (p: THREE.Vector3) => ({ x: p.x, y: -p.z, z: p.y });
+
+describe('the hex in the preview', () => {
+  const m = rotaryOfJob(hex());
+  const skin = vertices(roundMesh(m))
+    .map(work)
+    .filter((p) => p.x > 5.5 && p.x < 29.9 && Math.hypot(p.y, p.z) > 7); // the flats, not the shoulder or the end face
+  // the flat cut at A: its outward side is work +Z turned back into the part, (−sin A, cos A)
+  const out = (p: { y: number; z: number }) => Math.max(...[0, 60, 120, 180, 240, 300].map((a) => -p.y * Math.sin((a * Math.PI) / 180) + p.z * Math.cos((a * Math.PI) / 180)));
+
+  it('has its skin on the six flats, the corners at 8.5 / cos 30°, the underside too', () => {
+    expect(skin.length).toBeGreaterThan(500);
+    for (const p of skin) {
+      expect(out(p)).toBeLessThanOrEqual(8.5 + m.cell);
+      expect(out(p)).toBeGreaterThanOrEqual(8.5 - m.cell);
+    }
+    expect(skin.reduce((n, p) => Math.max(n, Math.hypot(p.y, p.z)), 0)).toBeCloseTo(8.5 / Math.cos(Math.PI / 6), 0);
+    expect(skin.reduce((n, p) => Math.min(n, p.z), 0)).toBeCloseTo(-8.5, 0);
+  });
+
+  it('a single flat on top is not mirrored underneath', () => {
+    const job = hex();
+    delete (job.operations[0] as { around?: unknown }).around;
+    const bar = roundMesh(rotaryOfJob(job));
+    expect(topAt(bar, 15, 0)).toBeCloseTo(8.5, 1);
+    const up = new THREE.Raycaster(new THREE.Vector3(15, -100, 0), new THREE.Vector3(0, 1, 0)).intersectObject(bar, true)[0];
+    expect(up?.point.y).toBeCloseTo(-10, 1);
+  });
+});
+
+describe('the part and its toolpath turn with A', () => {
+  const job = hex();
+  const program = generate(job).program;
+  const angles = anglesOf(program);
+  const path = pathGeometry(program, null);
+  const pos = path.geometry.getAttribute('position');
+
+  it('at move k the part is turned to the angle the program is at', () => {
+    const steps = [...walk(program)];
+    expect(angles.length).toBe(steps.length + 1);
+    expect(new Set(angles)).toEqual(new Set([0, 60, 120, 180, 240, 300]));
+    const group = new THREE.Group();
+    for (const s of steps) {
+      expect(angles[s.index]).toBe(s.a);
+      turnTo(group, angles[s.index]!);
+      expect(group.rotation.x).toBeCloseTo((-s.a * Math.PI) / 180);
+      // the line of the move, on the part turned to where it is cut, ends where the tool does
+      group.updateMatrixWorld(true);
+      const end = work(new THREE.Vector3().fromBufferAttribute(pos, path.vertexEnd[s.index]! - 1).applyMatrix4(group.matrixWorld));
+      expect(end.x).toBeCloseTo(s.move.to.x, 4);
+      expect(end.y).toBeCloseTo(s.move.to.y, 4);
+      expect(end.z).toBeCloseTo(s.move.to.z, 4);
+    }
+  });
+
+  it('a job with no A stays at 0, its toolpath drawn as before', () => {
+    const block = generate(EXAMPLES.mill()).program;
+    expect(anglesOf(block).every((a) => a === 0)).toBe(true);
+    const p = pathGeometry(block, null).geometry.getAttribute('position');
+    const steps = [...walk(block)];
+    const g = pathGeometry(block, null);
+    const last = steps.at(-1)!;
+    const q = toScene(last.move.to, false);
+    expect([p.getX(g.vertexEnd.at(-1)! - 1), p.getY(g.vertexEnd.at(-1)! - 1), p.getZ(g.vertexEnd.at(-1)! - 1)]).toEqual([q.x, q.y, q.z].map(Math.fround));
   });
 });
