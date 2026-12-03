@@ -8,6 +8,11 @@
  * the line only then, as grbl does; no contact within the distance raises ALARM:5. M8/M9 switch
  * the flood output (A:F in the status), which the simulated camera reads as the line laser.
  *
+ * Aux outputs (`aux`, as many as `auxOutputs`): M64/M65 P n switch output n on/off at once, M62/M63 P n
+ * with the next move. A P beyond the outputs, none, or not a whole number is refused (error 20, 28, 23),
+ * and so is M7 on a build without it (`m7: false`). A reset clears aux unless `resetClearsAux: false`.
+ * Which errors a real grblHAL gives for these is still to be read.
+ *
  * Not modelled: acceleration, arcs as arcs (G2/G3 go straight to their end point), limits.
  * Lathe mode: X in reports and words is a diameter (G7), as swarf assumes grblHAL reports it.
  *
@@ -37,6 +42,12 @@ export interface SimOptions {
   axes?: 3 | 4;
   /** A's top rate, degrees/min (its rapid; a feed move of A alone goes at F up to this). */
   aRate?: number;
+  /** How many aux outputs (M62–M65 P 0…n-1). Default 4. */
+  auxOutputs?: number;
+  /** Is M7 (mist) compiled in? Default true. */
+  m7?: boolean;
+  /** Does a reset switch the aux outputs off? Default true. */
+  resetClearsAux?: boolean;
 }
 
 type V3 = [number, number, number];
@@ -91,6 +102,12 @@ export class SimGrbl implements Transport {
   /** Flood (M8) and mist (M7) outputs. */
   flood = false;
   mist = false;
+  /** Aux outputs (M62–M65 P n). */
+  aux: boolean[];
+  #m7: boolean;
+  #resetClearsAux: boolean;
+  /** M62/M63 switches waiting for the next move. */
+  #pendingAux: [number, boolean][] = [];
   /** Does the tool touch something at this machine position? (the probe input) */
   contact: (mpos: V3) => boolean = () => false;
   /** Spindle speed as commanded (0: off). */
@@ -108,6 +125,9 @@ export class SimGrbl implements Transport {
     this.#aRate = o.aRate ?? 3600;
     this.#speed = o.speed ?? 1;
     this.#rx = o.rxBuffer ?? 1024;
+    this.aux = Array<boolean>(o.auxOutputs ?? 4).fill(false);
+    this.#m7 = o.m7 ?? true;
+    this.#resetClearsAux = o.resetClearsAux ?? true;
     this.#timer = setInterval(() => this.#tick(), 10);
     setTimeout(() => this.#emit('\r\nGrblHAL 1.1f [\'$\' or \'$HELP\' for help]\r\n'), 0);
   }
@@ -183,6 +203,8 @@ export class SimGrbl implements Transport {
       // a reset stops the spindle and the coolant, and goes back to the power-on modes
       this.spindle = 0;
       this.flood = this.mist = false;
+      this.#pendingAux = [];
+      if (this.#resetClearsAux) this.aux.fill(false);
       this.#absolute = true;
       return this.#emit('\r\nGrblHAL 1.1f [\'$\' or \'$HELP\' for help]\r\n');
     }
@@ -266,6 +288,8 @@ export class SimGrbl implements Transport {
     let m0 = false;
     let probe: Motion['probe'] | null = null;
     let spin: boolean | null = null;
+    let auxM: number | null = null;
+    let P: number | null = null;
     for (const w of words) {
       if (w.l === 'G' && Math.abs(w.v - Math.round(w.v)) > 1e-6) {
         if (Math.abs(w.v - 38.2) < 1e-6) probe = { towards: true, fail: true };
@@ -274,7 +298,11 @@ export class SimGrbl implements Transport {
         else if (Math.abs(w.v - 38.5) < 1e-6) probe = { towards: false, fail: false };
         else return 'error:20';
       } else if (w.l === 'M' && w.v === 8) this.flood = true;
-      else if (w.l === 'M' && w.v === 7) this.mist = true;
+      else if (w.l === 'M' && w.v === 7) {
+        if (!this.#m7) return 'error:20';
+        this.mist = true;
+      } else if (w.l === 'M' && w.v >= 62 && w.v <= 65) auxM = w.v;
+      else if (w.l === 'P') P = w.v;
       else if (w.l === 'M' && w.v === 9) this.flood = this.mist = false;
       else if (w.l === 'S') this.#s = w.v;
       else if (w.l === 'M' && (w.v === 3 || w.v === 4)) spin = true;
@@ -295,6 +323,13 @@ export class SimGrbl implements Transport {
       else if (w.l === 'M' && (w.v === 0 || w.v === 1)) m0 = true;
     }
     if (jog && spin !== null) return 'error:16';
+    if (auxM !== null) {
+      if (P === null) return 'error:28';
+      if (!Number.isInteger(P)) return 'error:23';
+      if (P < 0 || P >= this.aux.length) return 'error:20';
+      if (auxM >= 64) this.aux[P] = auxM === 64;
+      else this.#pendingAux.push([P, auxM === 62]);
+    }
     if (spin !== null) {
       // in step with the moves: when those queued before it are done
       const rpm = spin ? this.#s : 0;
@@ -337,13 +372,23 @@ export class SimGrbl implements Transport {
         this.#alarm = true;
         return 'ALARM:4';
       }
+      this.#auxWithMove();
       this.#queue.push({ to, a: fromA, f: f ?? this.#feed, jog: false, probe });
       return null;
     }
     const rapid = !jog && (motion ?? this.#motion) === 0;
     const speed = jog ? f! : rapid ? this.#rapid : this.#feed;
+    if (!jog) this.#auxWithMove();
     this.#queue.push({ to, a: toA, f: speed, jog, rapid });
     return 'ok';
+  }
+
+  /** M62/M63 waiting: switch as the next move starts (once those before it are done). */
+  #auxWithMove(): void {
+    const pending = this.#pendingAux;
+    if (!pending.length) return;
+    this.#pendingAux = [];
+    this.#queue.push({ to: this.#end(), a: this.#endA(), f: 1, jog: false, then: () => pending.forEach(([p, on]) => (this.aux[p] = on)) });
   }
 
   #prb(ok: boolean): string {

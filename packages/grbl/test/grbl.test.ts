@@ -432,6 +432,78 @@ describe('probing (simulated controller)', () => {
   });
 });
 
+describe('aux outputs (simulated controller)', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const open = async (o: ConstructorParameters<typeof SimGrbl>[0] = {}) => {
+    const sim = new SimGrbl({ speed: 300, ...o });
+    const s = new Streamer(sim, {}, { pollMs: 5 });
+    await wait(20);
+    return { sim, s, done: async () => (await s.close(), await sim.close()) };
+  };
+
+  it('M64 P1 switches aux 1 on at once, M65 P1 off', async () => {
+    const { sim, s, done } = await open();
+    expect(sim.aux).toEqual([false, false, false, false]);
+    expect((await s.request('M64 P1')).ok).toBe(true);
+    expect(sim.aux).toEqual([false, true, false, false]);
+    expect((await s.request('M65 P1')).ok).toBe(true);
+    expect(sim.aux[1]).toBe(false);
+    await done();
+  });
+
+  it('M62 P1 waits for the next move; M63 P1 too', async () => {
+    const { sim, s, done } = await open({ speed: 1 });
+    expect((await s.request('M62 P1')).ok).toBe(true);
+    await wait(30);
+    expect(sim.aux[1]).toBe(false);
+    await s.request('G1 X1 F6000');
+    await wait(30);
+    expect(sim.aux[1]).toBe(true);
+    await s.request('M63 P1');
+    await wait(30);
+    expect(sim.aux[1]).toBe(true);
+    await s.request('G1 X2');
+    await wait(30);
+    expect(sim.aux[1]).toBe(false);
+    await done();
+  });
+
+  it('a P beyond the outputs, no P, or a P that is no whole number is refused, nothing switched', async () => {
+    const { sim, s, done } = await open({ auxOutputs: 4 });
+    expect((await s.request('M64 P9')).ok).toBe(false);
+    expect((await s.request('M64 P4')).ok).toBe(false);
+    expect((await s.request('M62 P4')).ok).toBe(false);
+    expect((await s.request('M64')).ok).toBe(false);
+    expect((await s.request('M64 P1.5')).ok).toBe(false);
+    expect((await s.request('M64 P3')).ok).toBe(true);
+    expect(sim.aux).toEqual([false, false, false, true]);
+    await done();
+  });
+
+  it('M7 on a build without it is refused; M8 still works', async () => {
+    const { sim, s, done } = await open({ m7: false });
+    expect((await s.request('M7')).ok).toBe(false);
+    expect(sim.mist).toBe(false);
+    expect((await s.request('M8')).ok).toBe(true);
+    expect(sim.flood).toBe(true);
+    await done();
+  });
+
+  it('a reset clears aux by default, keeps it when the build does', async () => {
+    for (const [o, after] of [[{}, false], [{ resetClearsAux: false }, true]] as const) {
+      const { sim, s, done } = await open(o);
+      await s.request('M64 P2');
+      await s.request('M62 P0');
+      await sim.write(RT.reset);
+      expect(sim.aux[2]).toBe(after);
+      await s.request('G1 X5 F6000');
+      await wait(30);
+      expect(sim.aux[0]).toBe(false); // the queued switch went with the reset
+      await done();
+    }
+  });
+});
+
 describe('work offsets (simulated controller)', () => {
   it('G10 L2 sets the offset in machine coordinates, L20 so the current position reads the value; neither moves', async () => {
     const sim = new SimGrbl({ wco: [-100, -50, -20], mpos: [-60, -30, -5], speed: 300 });
