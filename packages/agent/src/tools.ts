@@ -75,9 +75,8 @@ export const AskUser = z.object({
   options: z.array(z.string()).min(2).max(5),
 });
 
-// (round stock in a rotary is not offered to the model yet: that comes with what the prompt says of it)
 const SetStockInput = z.object({
-  stock: z.discriminatedUnion('kind', [Stock.options[0], Stock.options[1]]).optional().describe('The raw stock (leave out to change only the material)'),
+  stock: Stock.optional().describe('The raw stock (leave out to change only the material): bar on the lathe, block on the mill, round (a bar in the rotary\'s chuck) on a mill with a rotary'),
   workMaterial: MaterialId.optional().describe('Workpiece material class: sets speeds, feeds and depth per pass'),
   material: z.string().optional().describe('The grade or notes as the user said it, e.g. "6082", "C45", "POM"'),
   notes: z.string().optional().describe('How the work is held and what to remember at the machine, as the user said it; printed on the setup sheet'),
@@ -114,7 +113,7 @@ export const CAM_TOOLS: ToolDefinition[] = [
   },
   {
     name: TOOL_NAMES.setStock,
-    description: 'Set the raw stock (a bar on the lathe, a block on the mill) and/or the workpiece material. The material sets speeds, feeds and depth per pass for every operation.',
+    description: 'Set the raw stock (a bar on the lathe, a block on the mill, round stock in the rotary on a mill with one) and/or the workpiece material. The material sets speeds, feeds and depth per pass for every operation.',
     input_schema: schemaOf(SetStockInput),
   },
   {
@@ -218,8 +217,10 @@ export function runCamTool(port: JobPort, name: string, input: unknown): ToolOut
       if (!p.success) return fail('stock', `Invalid input: ${zodMessage(p.error)}`);
       const { stock: s, workMaterial, material, notes } = p.data;
       if (!s && !workMaterial && material === undefined && notes === undefined) return fail('stock', 'Give the stock, the material or both.');
+      if (s?.kind === 'round' && !(job.machine.kind === 'mill' && job.machine.rotary))
+        return fail('stock', `Round stock needs a mill with a rotary (4th axis) set up; this ${job.machine.kind} has none. Use ${job.machine.kind === 'lathe' ? 'a bar' : 'a block'}, or ask the user to switch on the rotary in the machine settings.`);
       const parts: string[] = [];
-      if (s) parts.push(s.kind === 'bar' ? `stock: bar Ø${s.diameter}, ${s.stickout} mm out` : `stock: block ${s.x}×${s.y}×${s.z}`);
+      if (s) parts.push(s.kind === 'bar' ? `stock: bar Ø${s.diameter}, ${s.stickout} mm out` : s.kind === 'round' ? `stock: round bar Ø${s.diameter}, ${s.length} mm out of the rotary's chuck` : `stock: block ${s.x}×${s.y}×${s.z}`);
       if (notes !== undefined) parts.push('setup notes');
       if (workMaterial || material) parts.push(`material: ${MATERIALS[workMaterial ?? job.workMaterial].name.toLowerCase()}${material ? ` ${material}` : ''}`);
       return commit('stock', { ...job, ...(s ? { stock: s } : {}), ...(workMaterial ? { workMaterial } : {}), ...(material !== undefined ? { material: material || undefined } : {}), ...(notes !== undefined ? { notes: notes || undefined } : {}) }, parts.join('; '));

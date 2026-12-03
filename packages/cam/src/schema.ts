@@ -170,8 +170,7 @@ export const Stock = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('round'),
     diameter: pos,
-    /** Length out of the chuck's jaws. */
-    length: pos,
+    length: pos.describe("Length out of the rotary chuck's jaws"),
   }),
 ]);
 export type Stock = z.infer<typeof Stock>;

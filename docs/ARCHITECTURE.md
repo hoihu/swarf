@@ -169,7 +169,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   rotary's axis from its touches) run in the tests against the same solids.
 - **Agent** (`agent/src/loop.ts`): the 4k7 loop. The model sees a compact job state with every
   user message, edits through tools that answer with fresh checks, may ask one question per turn,
-  and is sent back to fix errors when it tries to finish with any.
+  and is sent back to fix errors when it tries to finish with any. On a mill with a rotary,
+  `set_stock` takes round stock (refused elsewhere), and the job state names the rotary and the
+  angle of each operation (`A90°`, `A 6 × round from 0°`).
 
 ## Roadmap
 
