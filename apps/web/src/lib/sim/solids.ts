@@ -173,3 +173,31 @@ function hitCyl(c: Extract<Solid, { kind: 'cyl' }>, o: V3, d: V3): number | null
     }
   return best;
 }
+
+/** Round stock in the rotary's chuck: a bar along X from x0 to x1, its centre at (y, z) + slope·x, radius r. */
+export interface Bar {
+  x0: number;
+  x1: number;
+  y: number;
+  z: number;
+  r: number;
+  slope: [number, number];
+}
+
+/**
+ * Does a cutter (radius r, from its tip at (x, y, z) up `length`) touch the bar? Slice by slice
+ * across X: the cutter's slice (a rectangle in Y/Z) against the bar's circle there.
+ */
+export function touchesBar(b: Bar, r: number, length: number, x: number, y: number, z: number): boolean {
+  for (let k = -8; k <= 8; k++) {
+    const u = x + (r * k) / 8;
+    if (u < b.x0 || u > b.x1) continue;
+    const w = Math.sqrt(Math.max(0, r * r - (u - x) ** 2));
+    const cy = b.y + b.slope[0] * u;
+    const cz = b.z + b.slope[1] * u;
+    const dy = Math.max(0, Math.abs(cy - y) - w);
+    const dz = Math.max(0, z - cz, cz - z - length);
+    if (dy * dy + dz * dz <= b.r * b.r) return true;
+  }
+  return false;
+}

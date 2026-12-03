@@ -2,13 +2,14 @@
  * What is really on the simulated machine, shared by the simulated controller (what the probe
  * touches) and the simulated camera (what it sees): the block, a little off from the job and not
  * quite at the height the work zero says, slightly tilted; what holds it (a choice of setups,
- * sim/setups.ts); and the touch plate when one is used. Positions are physical: work coordinates of the
+ * sim/setups.ts); and the touch plate when one is used. Round stock: the bar in the rotary's chuck,
+ * a little off-centre and undersize, its axis not quite on Y0/Z0 nor along X. Positions are physical: work coordinates of the
  * work zero the simulator started with (`origin`, machine coordinates), so setting a new work
  * zero does not move the block.
  */
 import type { Job } from '@swarf/cam';
-import { touches, type Solid } from './sim/solids.ts';
-import { blockTopAt, buildSetup, type SetupName, type StockError } from './sim/setups.ts';
+import { touches, touchesBar, type Solid } from './sim/solids.ts';
+import { blockTopAt, buildBar, buildSetup, type BarError, type SetupName, type StockError } from './sim/setups.ts';
 
 type V3 = [number, number, number];
 
@@ -19,6 +20,8 @@ export const simWorld = {
   stockError: { dx: 0.8, dy: -0.6, dsx: 0.4, dsy: -0.3, angle: 0.25, dz: -0.37, tiltX: 0.0004, tiltY: -0.0006 } as StockError,
   /** The real bar against the job's (lathe): thicker or thinner, further out of the chuck, its raw face further forward. */
   barError: { diameter: -0.6, stickout: 3.5, front: 0.4 },
+  /** The real bar in the rotary's chuck against the job's round stock (sim/setups.ts): off-centre, undersize, the axis off Y0/Z0 and out of line. */
+  roundError: { off: 0.3, phase: 30, diameter: -0.2, dy: 0.35, dz: -0.25, skew: [0.0012, -0.0009], length: 0.6 } as BarError,
   /** How the block is held (sim/setups.ts). */
   setup: 'side' as SetupName,
   /** The simulated controller's real state (machine position, laser output), while connected. */
@@ -98,8 +101,15 @@ export const simWorld = {
   /**
    * Does the tool (a cylinder of the tool's diameter, from the tip up) touch anything conductive at
    * this machine position: the block (with a clip on it), the steel holding it, or the touch plate?
+   * Round stock: the bar in the rotary's chuck, turned to A `a`.
    */
-  contact(job: Job, mpos: V3): boolean {
+  contact(job: Job, mpos: V3, a = 0): boolean {
+    if (job.stock.kind === 'round') {
+      if (!this.origin) return false;
+      const o = this.origin;
+      const bar = buildBar(job.stock, this.roundError, a, job.machine.rotary?.chuckSide);
+      return touchesBar(bar, this.toolDiameter / 2, this.toolLength, mpos[0] - o[0], mpos[1] - o[1], mpos[2] - o[2] - this.stickout);
+    }
     return this.touching(job, mpos) !== null;
   },
 

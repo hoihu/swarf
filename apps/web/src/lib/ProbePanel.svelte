@@ -12,6 +12,7 @@
   let toolId = $state<number | null>(null);
   const tool = $derived(endmills.find((t) => t.id === toolId) ?? endmills[0]);
   const diameter = $derived(tool?.diameter ?? 6);
+  const round = $derived(store.job.stock.kind === 'round');
   const ready = $derived(machine.connected && machine.status?.state === 'Idle' && !probe.busy);
 
   const measured = $derived(store.job.measured);
@@ -50,6 +51,11 @@
     <label>Plate <input type="number" step="0.01" min="0" bind:value={plate} onchange={remember} /> mm</label>
   </div>
 
+  {#if round}
+  <h4>Round stock: find the axis (clip on the bar)</h4>
+  <button class="btn pri" disabled={!ready} onclick={() => probe.findAxis(diameter)}>Find the axis, set X, Y and Z</button>
+  <p class="muted small">Start above the bar, over its middle, higher than its top, with Y0 Z0 within a few millimetres of the axis. It touches the front, the back and the top near the jaws and near the free end, turns A by 180° and does it again, then touches the end face. Y0 and Z0 go on the axis, X on the end face; it tells the bar's diameter, how far it runs off the axis, and whether the axis runs along X (nothing is compensated: tram the rotary).</p>
+  {:else}
   <h4>Z on a touch plate</h4>
   <p class="small">Lay the plate on the stock under the cutter, 5–30 mm below it.</p>
   <button class="btn pri" disabled={!ready} onclick={() => probe.zeroZ(plate, diameter)}>Touch the plate, set Z</button>
@@ -62,6 +68,7 @@
     <button class="btn" disabled={!ready} onclick={() => probe.findCorner(diameter)}>Find the front-left corner</button>
   </div>
   <p class="muted small">Check the top: start above the top; it touches nine points and tells how flat and level it is. Corner: start above the corner, within about 5 mm; it touches the top, the left side and the front side twice, sets X, Y and Z zero there and tells whether the block sits square.</p>
+  {/if}
 
   {#if probe.busy}
     <p class="small"><b>{probe.step}…</b> <button class="btn danger" onclick={() => probe.cancel()}>Stop</button></p>

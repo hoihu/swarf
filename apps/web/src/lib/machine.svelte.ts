@@ -112,7 +112,7 @@ class Machine {
             : new SimGrbl({ wco: [-200, -120, -80], mpos: [-200 + 40, -120 + 25, -80 + 30], speed: simWorld.speed, axes: store.job.machine.rotary ? 4 : 3 });
         // the simulated reality sits where this work zero was at the start
         simWorld.origin = [...sim.wco] as [number, number, number];
-        sim.contact = (p) => simWorld.contact(store.job, p);
+        sim.contact = (p) => simWorld.contact(store.job, p, sim.a);
         // the simulated machine runs into things instead of stopping at them: say so
         simWorld.crashes = [];
         if (kind === 'mill')

@@ -6,8 +6,9 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES, Job, analyze } from '@swarf/cam';
 import { analyseScan, type Obstacle } from '../src/lib/camera/laser.ts';
-import { buildSetup, type SetupName, type StockError } from '../src/lib/sim/setups.ts';
-import { heightAt, raycast, touches, type Solid, type V3 } from '../src/lib/sim/solids.ts';
+import { buildBar, buildSetup, type BarError, type SetupName, type StockError } from '../src/lib/sim/setups.ts';
+import { heightAt, raycast, touches, touchesBar, type Solid, type V3 } from '../src/lib/sim/solids.ts';
+import { findAxis, refusal, type Toucher } from '../src/lib/probing.ts';
 import { LASER, millCamera } from '../src/lib/sim/rig.ts';
 import { analyseSurface } from '../src/lib/surface.ts';
 
@@ -193,4 +194,75 @@ describe('simulated setups', () => {
     // low edge clamps: facing and drilling clear them
     expect(codes(Job.parse({ ...base, obstacles: found('toe') }))).toHaveLength(0);
   }, 30000);
+});
+
+describe('finding the rotary axis by touching (round stock)', () => {
+  const stock = { diameter: 30, length: 120 };
+  // the bar 0.3 mm off-centre in the chuck, 0.2 mm undersize; the axis off Y0/Z0 and 0.15 mm per 100 mm out of line
+  const e: BarError = { off: 0.3, phase: 30, diameter: -0.2, dy: 0.35, dz: -0.25, skew: [0.0012, -0.0009], length: 0.6 };
+  const r = 3;
+
+  /** The routine's touches against the simulated bar: the cutter stepped along, the contact found to 0.1 µm. */
+  function rig(chuckSide: 'left' | 'right' = 'left') {
+    let a = 0;
+    const p = { x: 60, y: 0, z: 25 };
+    const at = (q: typeof p) => touchesBar(buildBar(stock, e, a, chuckSide), r, 40, q.x, q.y, q.z);
+    const io: Toucher = {
+      async moveTo(to) {
+        const q = { ...p, ...to };
+        for (let t = 0; t <= 1; t += 0.01) if (at({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y), z: p.z + t * (q.z - p.z) })) throw new Error(`touched on the way to ${JSON.stringify(to)}`);
+        Object.assign(p, q);
+      },
+      async touch(axis, dir, dist) {
+        const k = axis.toLowerCase() as 'x' | 'y' | 'z';
+        const from = p[k];
+        let lo = 0;
+        let hi = 0;
+        for (hi = 0.05; hi <= dist && !at({ ...p, [k]: from + dir * hi }); hi += 0.05) lo = hi;
+        if (hi > dist) throw new Error('nothing touched');
+        while (hi - lo > 1e-7) {
+          const m = (lo + hi) / 2;
+          if (at({ ...p, [k]: from + dir * m })) hi = m;
+          else lo = m;
+        }
+        p[k] = from + dir * (hi - 1);
+        return from + dir * hi;
+      },
+      async turn(to) {
+        const from = a;
+        for (let s = 0; s <= 1; s += 0.05) {
+          a = from + (to - from) * s;
+          if (at(p)) throw new Error('the bar hit the cutter turning');
+        }
+        a = to;
+      },
+      step() {},
+    };
+    return { io, angle: () => a };
+  }
+
+  for (const chuckSide of ['left', 'right'] as const)
+    it(`the axis, the diameter and the run-out within hundredths; the skew reported (chuck on the ${chuckSide})`, async () => {
+      const { io, angle } = rig(chuckSide);
+      const f = await findAxis(io, stock, r, { z: 25, a: 0, chuckSide });
+      // Y0 and Z0 on the true axis where it was measured
+      expect(Math.abs(f.y - (e.dy + e.skew[0] * f.x))).toBeLessThan(0.01);
+      // (the flat cutter on the sloping top corrected for)
+      expect(Math.abs(f.z - (e.dz + e.skew[1] * f.x))).toBeLessThan(0.001);
+      expect(Math.abs(f.diameter - (stock.diameter + e.diameter))).toBeLessThan(0.02);
+      expect(Math.abs(f.off - e.off)).toBeLessThan(0.02);
+      expect(f.skew[0]).toBeCloseTo(0.12, 2);
+      expect(f.skew[1]).toBeCloseTo(-0.09, 2);
+      // the free end face: X = the length with the chuck on the left, X0 with it on the right
+      expect(Math.abs(f.end - (chuckSide === 'left' ? stock.length + e.length : -e.length))).toBeLessThan(0.01);
+      expect(angle()).toBe(0);
+    });
+
+  it('refuses with the spindle on, and before the probe circuit was seen to close, as every probing routine', () => {
+    const ok = { connected: true, state: 'Idle', stock: 'round', wants: ['round'], job: 'idle', spindle: 0, tested: true, touching: false } as const;
+    expect(refusal(ok)).toBeNull();
+    expect(refusal({ ...ok, spindle: 8000 })).toMatch(/spindle is on/);
+    expect(refusal({ ...ok, tested: false })).toMatch(/Test the circuit first/);
+    expect(refusal({ ...ok, wants: ['block'] })).toMatch(/Probing is for/);
+  });
 });
