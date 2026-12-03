@@ -41,8 +41,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   that must be typed, rate, travel, holding, tailstock; `docs/4th-axis-plan.md` section 2); absent
   is the 3-axis mill. With it the mill takes round stock (`kind: 'round'`, `diameter`, `length`
   out of the jaws): X0 its left end, Y0 Z0 on the axis, A0 where the operator set it
-  (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, and the clear
-  height above both). Every mill operation but `mill_contour_rect` works on it, from above, the
+  (`rotaryOf` in `ops/context.ts`: the bar and the chuck as cylinders along X, the tailstock when
+  set as one cylinder from the bar's free end outwards, and the clear height above all of them). Every mill operation but `mill_contour_rect` works on it, from above, the
   bar's top as their top (`mill_face` cuts a flat from `x0` to `x1` with its floor at `z`, in
   passes across the bar from the air beside it, stepping along X; a flat leaves the top the
   operations after it start from as it was; the others make the moves they make on a block
@@ -51,7 +51,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   the bar and `follow` are refused, as nothing holds a piece cut out and the probed top is a
   block's; the review notes
   `ROTARY_HELD_BY_MOTOR` for a cut deeper than one pass more than half a radius off the axis when
-  the rotary has no clamp), at the angle `a` (default 0) or at `around.count` angles evenly round
+  the rotary has no clamp, and `ROTARY_OVERHANG` for a bar more than 4 diameters out of the jaws
+  with no tailstock), at the angle `a` (default 0) or at `around.count` angles evenly round
   from `around.start`, each taken into 0…360; home is over the middle of the bar above the clear
   height. `generate` does the operation once per angle; before a new angle it rises straight up
   to the clear height and adds the turn, and with `approach: 'positive'` a turn that would
@@ -92,7 +93,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   the spindle's and the chuck's maximum).
 - **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging;
   on a rotary job the rotary's chuck (`ROTARY_CHUCK`: the tool, a cylinder from its tip up,
-  inside the chuck's cylinder on any move), a turn of A with the tool inside the swing of the
+  inside the chuck's cylinder on any move; `TAILSTOCK` the same for the tailstock's centre and
+  barrel when one is set), a turn of A with the tool inside the swing of the
   bar or the chuck plus the clearance (`INDEX_LOW`), a turn that is not a rapid alone
   (`INDEX_MOVES`), and an angle, as written, outside the rotary's travel (`A_RANGE`).
   Mill, when given: the tool's holder (`Tool.holder`: Ø and length, from the end of the flutes,
@@ -153,7 +155,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   map on top; cached on everything that decides it.
 - **Files and the sheet** (`cam/src/jobfile.ts`, `sheet.ts`): a job file and a tool library file
   are JSON read back through the schema; `setupSheet(job, analysis)` gives the setup sheet as
-  data (per-tool and per-operation times from the planner, reach, travel), which
+  data (per-tool and per-operation times from the planner, reach, travel; for round stock in the
+  rotary, which way +A turns, the angles cut at in program order and the clear height), which
   `SetupSheet.svelte` lays out for printing. The library itself is `files.svelte.ts`
   (localStorage).
 - **Simulated workshop** (`apps/web/src/lib/sim/`, `simworld.ts`): the setups on the simulated

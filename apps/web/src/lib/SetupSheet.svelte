@@ -99,6 +99,15 @@
         <ul>{#each pg.sheet.stock as l, i (i)}<li>{l}</li>{/each}<li>{pg.sheet.material}</li></ul>
         <h2>Zero</h2>
         <ul>{#each pg.sheet.zero as l, i (i)}<li>{l}</li>{/each}</ul>
+        {#if pg.sheet.rotary}
+          {@const r = pg.sheet.rotary}
+          <h2>Rotary</h2>
+          <ul>
+            <li>{r.direction}</li>
+            <li>{r.letter} turns only with the tool at Z{fixed(r.clear, 2)} or above</li>
+            <li>The angles in the order they are cut: {r.angles.map((a) => `${r.letter}${fixed(a, 3)}`).join(', ')}</li>
+          </ul>
+        {/if}
         <h2>Holding</h2>
         <ul>{#each pg.sheet.holding as l, i (i)}<li>{l}</li>{/each}</ul>
         {#if pg.sheet.notes}
