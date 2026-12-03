@@ -62,10 +62,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   other setups `ROTARY_SETUPS`. The app's stock form offers round stock only on a mill with a
   rotary; the preview (`roundMesh`, `rotaryChuck` in `apps/web/src/lib/scene.ts`) draws the bar
   from its height maps at A0 (the upper half) and at 180° turned over (the lower half), each
-  as seen from above, and the chuck as a plain cylinder. The toolpath is drawn on the part at
+  as seen from above, the chuck and the tailstock (when set) as plain cylinders that do not turn. The toolpath is drawn on the part at
   A0, each move as at the angle it is cut at (`pathGeometry`); scrubbing and playing turn the
   part and its toolpath together to the program's A after the moves done (`anglesOf`,
-  `turnTo`).
+  `turnTo`); with a connected machine that reports A, to its work A instead (`partAngle`,
+  read back through `positive`; gliding between reports like the tool marker).
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).

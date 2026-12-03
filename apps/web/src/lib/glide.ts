@@ -3,17 +3,20 @@ import type { Vec3 } from '@swarf/cam';
 /**
  * The tool marker of a connected machine, between its status reports (a few a second): instead
  * of jumping to each report it goes from where it is shown to the new one over the time the last
- * reports came apart, so it moves smoothly, a report behind. Times in milliseconds.
+ * reports came apart, so it moves smoothly, a report behind. A fourth axis (`a`, degrees) glides
+ * along when the machine reports one. Times in milliseconds.
  */
+type At = Vec3 & { a?: number };
+
 export class Glide {
-  #from: Vec3 | null = null;
-  #to: Vec3 | null = null;
+  #from: At | null = null;
+  #to: At | null = null;
   #t0 = 0;
   #dur = 0;
   #last = -Infinity;
 
   /** A new reported position, at time `now`. */
-  report(p: Vec3, now: number): void {
+  report(p: At, now: number): void {
     const gap = now - this.#last;
     this.#from = this.#to ? this.at(now) : { ...p };
     this.#to = { ...p };
@@ -24,11 +27,13 @@ export class Glide {
   }
 
   /** Where to show the marker at time `now`. */
-  at(now: number): Vec3 {
+  at(now: number): At {
     const to = this.#to ?? { x: 0, y: 0, z: 0 };
     const from = this.#from ?? to;
     const u = this.#dur > 0 ? Math.max(0, Math.min(1, (now - this.#t0) / this.#dur)) : 1;
-    return { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u, z: from.z + (to.z - from.z) * u };
+    const p: At = { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u, z: from.z + (to.z - from.z) * u };
+    if (to.a !== undefined) p.a = from.a === undefined ? to.a : from.a + (to.a - from.a) * u;
+    return p;
   }
 
   /** Still on its way to the last report. */

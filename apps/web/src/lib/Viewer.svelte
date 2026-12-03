@@ -2,8 +2,8 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, rotaryOf, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
-  import { anglesOf, drawingLines, latheMesh, millMesh, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, turnTo, type PathGeometry } from './scene.ts';
+  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
+  import { anglesOf, drawingLines, latheMesh, millMesh, partAngle, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, turnTo, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
   import { SURROUNDS, cover, makeSurround, type Surround } from './workshop/surround.ts';
@@ -25,7 +25,7 @@
     liveTool = null,
     fixtures = null,
     spindle = 0,
-  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius). */ live?: Vec3 | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number } = $props();
+  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius), with A when it reports one. */ live?: (Vec3 & { a?: number }) | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number } = $props();
 
   let host: HTMLDivElement;
   let renderer: THREE.WebGLRenderer | null = null;
@@ -530,12 +530,9 @@ float freshCut() {
       world.add(chuck);
       stage = bedMesh(s.front - s.stickout - Math.max(20, d * 0.35) - 10, s.front + 60, -Math.max(s.diameter * 1.1, d / 2 + 12), Math.max(60, s.diameter * 2.4));
     } else {
-      // round stock: the rotary's chuck at the jaw end (no table: its height under the axis is not known)
-      const rot = rotaryOf(job);
-      if (rot) {
-        fixture = rotaryChuck(rot.chuck);
-        world.add(fixture);
-      }
+      // round stock: the rotary's chuck at the jaw end, the tailstock if fitted (no table: its height under the axis is not known)
+      fixture = rotaryChuck(job);
+      if (fixture) world.add(fixture);
     }
     if (stage) {
       stage.visible = !overlay;
@@ -582,9 +579,9 @@ float freshCut() {
     turnPart();
   }
 
-  /** Round stock: the part and its toolpath (drawn on it as at A0) turned to the program's A after `at` moves. */
+  /** Round stock: the part and its toolpath (drawn on it as at A0) turned to the connected machine's A, or the program's after `at` moves. */
   function turnPart(): void {
-    const deg = angles[Math.min(at, angles.length - 1)] ?? 0;
+    const deg = partAngle(job, angles[Math.min(at, angles.length - 1)] ?? 0, live ? glide.at(performance.now()).a : undefined);
     for (const o of [part, doneLines, todoLines]) if (o) turnTo(o, deg);
   }
 
@@ -785,6 +782,7 @@ float freshCut() {
     // a connected machine: the marker goes on towards the last status report
     if (live && glide.moving(performance.now())) {
       placeTool();
+      turnPart();
       dirty = true;
     }
     effects(dt);
@@ -985,17 +983,18 @@ float freshCut() {
 
   // follow the machine (and the cutter it has in)
   $effect(() => {
-    const at = live ? `${live.x},${live.y},${live.z},${liveTool}` : '';
+    const at = live ? `${live.x},${live.y},${live.z},${live.a},${liveTool}` : '';
     if (!mounted) return;
     untrack(() => {
       // (a status report with the machine where it was is nothing to draw again)
       if (at === liveAt) return;
       liveAt = at;
-      const pos = live ? `${live.x},${live.y},${live.z}` : '';
+      const pos = live ? `${live.x},${live.y},${live.z},${live.a}` : '';
       if (!live) glide.reset();
       else if (pos !== livePos) glide.report(live, performance.now());
       livePos = pos;
       placeTool();
+      turnPart();
       dirty = true;
     });
   });
