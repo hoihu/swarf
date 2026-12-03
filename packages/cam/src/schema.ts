@@ -46,6 +46,38 @@ export const Rotary = z.object({
 });
 export type Rotary = z.infer<typeof Rotary>;
 
+/** A function id: built-ins are flood, mist, air, vacuum, laser; users add their own. */
+export const FunctionId = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/);
+
+/** The fixed vocabulary of outputs; nothing else can be written. */
+export const Output = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('m8') }),
+  z.object({ kind: z.literal('m7') }),
+  /** sync false: M64/M65 (immediately); true: M62/M63 (with the next move). */
+  z.object({ kind: z.literal('aux'), p: z.number().int().min(0).max(255), sync: z.boolean().default(false) }),
+]);
+
+/** A function the machine can switch (flood, mist, air blast, …) and how this machine switches it. */
+const MachineFunction = z.object({
+  id: FunctionId,
+  /** The label; only in the UI and (sanitised) G-code comments. */
+  name: z.string().max(40),
+  /** Absent: not wired. */
+  output: Output.optional(),
+  /** Seconds to wait after switching on (a vacuum spinning up, a pump filling its hose). */
+  wait: z.number().min(0).max(10).default(0),
+});
+type MachineFunction = z.infer<typeof MachineFunction>;
+
+/** The preset of a new machine profile, and nothing more: every row can be rewired, renamed or deleted. A fresh copy each time. */
+export const STARTING_FUNCTIONS = (): MachineFunction[] => [
+  { id: 'flood', name: 'Flood', output: { kind: 'm8' }, wait: 0 },
+  { id: 'mist', name: 'Mist', output: { kind: 'm7' }, wait: 0 },
+  { id: 'air', name: 'Air blast', wait: 0 },
+  { id: 'vacuum', name: 'Vacuum', wait: 0 },
+  { id: 'laser', name: 'Line laser', wait: 0 },
+];
+
 export const Machine = z.object({
   kind: MachineKind,
   name: z.string(),
@@ -77,6 +109,19 @@ export const Machine = z.object({
   spindleNose: z.object({ diameter: pos }).optional(),
   /** Mill: a rotary 4th axis (absent: 3 axes). */
   rotary: Rotary.optional(),
+  /** What the machine can switch, and on which output (docs/design/output-mapping.md). */
+  functions: z.array(MachineFunction).default(STARTING_FUNCTIONS),
+  /** What the controller build can do; safe defaults for a machine nobody has seen yet. */
+  controller: z
+    .object({
+      /** M7 compiled in. */
+      m7: z.boolean().default(true),
+      /** How many aux outputs (M62–M65 P 0…n-1); absent: unknown. */
+      auxOutputs: z.number().int().min(0).max(256).optional(),
+      /** A used function with no output: a warning, or an error that blocks. */
+      unmapped: z.enum(['warning', 'error']).default('warning'),
+    })
+    .prefault({}),
 });
 export type Machine = z.infer<typeof Machine>;
 
@@ -132,6 +177,8 @@ export const Tool = z.object({
    * the spindle nose. Checked against clamps and the material; absent: only the cutter is.
    */
   holder: z.object({ diameter: pos, length: pos }).optional(),
+  /** Ids of the machine's functions this tool switches on (flood, mist, air, …); absent or [] = dry. */
+  functions: z.array(FunctionId).max(4).optional(),
 });
 export type Tool = z.infer<typeof Tool>;
 
@@ -182,6 +229,8 @@ const common = {
   tool: z.number().int().min(1).describe('Tool number from the tool table'),
   rpm: pos.optional().describe('Spindle speed override (otherwise from the tool cutting speed)'),
   feed: pos.optional().describe('Cutting feed override, mm/min'),
+  /** Absent: as the tool; []: dry. */
+  functions: z.array(FunctionId).max(4).optional(),
 };
 
 // ---------- lathe ----------
