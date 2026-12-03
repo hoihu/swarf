@@ -28,4 +28,15 @@ describe('Glide: the tool marker between status reports', () => {
     g.report({ x: 10, y: 0, z: 0 }, 60000);
     expect(g.at(60000 + 400).x).toBeCloseTo(10);
   });
+  it('turns A along with the rest when the machine reports it, and leaves it out when not', () => {
+    const g = new Glide();
+    g.report({ x: 0, y: 0, z: 0, a: 0 }, 1000);
+    g.report({ x: 0, y: 0, z: 0, a: 90 }, 1200);
+    expect(g.at(1300).a).toBeCloseTo(45);
+    expect(g.at(1400).a).toBeCloseTo(90);
+    const xyz = new Glide();
+    xyz.report({ x: 0, y: 0, z: 0 }, 0);
+    xyz.report({ x: 10, y: 0, z: 0 }, 200);
+    expect(xyz.at(300)).toEqual({ x: 5, y: 0, z: 0 });
+  });
 });

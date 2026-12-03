@@ -35,12 +35,13 @@
 
   const errors = $derived(errorsOf(store.analysis.diagnostics).length);
   const warnings = $derived(store.analysis.diagnostics.filter((d) => d.severity === 'warning').length);
-  /** The controller's work position for the preview. grblHAL in lathe diameter mode (G7) reports X as a diameter. */
+  /** The controller's work position for the preview, and its A when it reports one. grblHAL in lathe diameter mode (G7) reports X as a diameter. */
   const live = $derived.by(() => {
     const p = machine.status?.wpos;
     if (!p) return null;
     const lathe = store.job.machine.kind === 'lathe';
-    return lathe ? { x: store.job.machine.xMode === 'diameter' ? p[0] / 2 : p[0], y: 0, z: p[2] } : { x: p[0], y: p[1], z: p[2] };
+    const a = machine.status?.wposA;
+    return lathe ? { x: store.job.machine.xMode === 'diameter' ? p[0] / 2 : p[0], y: 0, z: p[2] } : { x: p[0], y: p[1], z: p[2], ...(a === undefined ? {} : { a }) };
   });
   /** The cutter in the connected machine's spindle, for the preview's tool marker: the one the running program has in, the one being changed to, or the one the zero is right for (null: not known, the preview goes by its own position). */
   const liveTool = $derived.by(() => {

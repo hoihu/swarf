@@ -5,7 +5,7 @@
  * slide comes from (the lathe's Y points down, as for a front tool post).
  */
 import * as THREE from 'three';
-import { LatheMaterial, MillMaterial, arcPoints, walk, type Job, type Program, type RotaryMaterial, type Round, type Vec3 } from '@swarf/cam';
+import { LatheMaterial, MillMaterial, arcPoints, rotaryOf, walk, type Job, type Program, type RotaryMaterial, type Round, type Vec3 } from '@swarf/cam';
 import { topOf, type Solid } from './sim/solids.ts';
 
 /** How the work looks: cut surfaces bright, what is left of the raw stock duller. */
@@ -660,12 +660,40 @@ export function roundMesh(m: RotaryMaterial, look: WorkLook = PLAIN): THREE.Grou
   return group;
 }
 
-/** The rotary's chuck (rotaryOf): a plain cylinder along X behind the jaw face. */
-export function rotaryChuck(c: Round): THREE.Mesh {
+/** A cylinder along X, of the rotary's dark steel. */
+function roundSolid(c: Round): THREE.Mesh {
   const geo = new THREE.CylinderGeometry(c.r, c.r, c.x1 - c.x0, 64).rotateZ(-Math.PI / 2).translate((c.x0 + c.x1) / 2, 0, 0);
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#4a5257', metalness: 0.6, roughness: 0.45 }));
   mesh.castShadow = true;
   return mesh;
+}
+
+/**
+ * Round stock in the rotary: its chuck (rotaryOf) behind the jaw face, and the tailstock when
+ * the machine has one, its barrel against the bar's free end. Neither turns with A. Null
+ * without round stock in a rotary.
+ */
+export function rotaryChuck(job: Job): THREE.Group | null {
+  const rot = rotaryOf(job);
+  const ts = job.machine.rotary?.tailstock;
+  if (!rot) return null;
+  const g = new THREE.Group();
+  g.add(roundSolid(rot.chuck));
+  if (ts) {
+    const left = job.machine.rotary!.chuckSide === 'left';
+    g.add(roundSolid(left ? { x0: rot.bar.x1, x1: rot.bar.x1 + ts.length, r: ts.diameter / 2 } : { x0: -ts.length, x1: 0, r: ts.diameter / 2 }));
+  }
+  return g;
+}
+
+/**
+ * The angle to show the part at: a connected machine's A when it reports one (its work A, read
+ * back into the program's sense), else the scrubbed one. Only round stock in a rotary turns.
+ */
+export function partAngle(job: Job, scrubbed: number, liveA: number | undefined): number {
+  if (!rotaryOf(job)) return 0;
+  if (liveA === undefined) return scrubbed;
+  return job.machine.rotary!.positive === 'top-to-front' ? -liveA : liveA;
 }
 
 /**

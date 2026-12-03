@@ -18,6 +18,15 @@ const OUT = process.argv[2] ?? require('os').tmpdir();
   await whole('job');
   await p.getByRole('tab', { name: 'Setup', exact: true }).click();
   await whole('job-setup');
+  // round stock in the rotary, with a tailstock: the part and its toolpath turn with A as it is scrubbed
+  const hex = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../packages/cam/test/parts/mill/hex-flats.json'), 'utf8')).job;
+  hex.machine.rotary.tailstock = { diameter: 30, length: 60 };
+  await p.evaluate((j) => window.__swarfStore.set(window.__swarfJob.parse(j)), hex);
+  await whole('round');
+  await p.getByRole('slider', { name: 'Program position' }).evaluate((e) => { e.value = String(Math.round(Number(e.max) / 2)); e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await whole('round-scrubbed');
+  await p.getByRole('button', { name: 'File' }).click();
+  await p.getByRole('menuitem', { name: 'Mill example' }).click();
   await p.getByRole('button', { name: /^Machine/ }).click();
   await whole('machine-off');
   await p.getByRole('button', { name: /Connect a simulated/ }).click();

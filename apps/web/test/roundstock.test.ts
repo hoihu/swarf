@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { EXAMPLES, RotaryMaterial, generate, millWithRotary, openJobFile, rotaryOf, simulate, walk } from '@swarf/cam';
 import { stockKinds, switchStock } from '../src/lib/form.ts';
-import { anglesOf, pathGeometry, rotaryChuck, roundMesh, toScene, turnTo } from '../src/lib/scene.ts';
+import { anglesOf, partAngle, pathGeometry, rotaryChuck, roundMesh, toScene, turnTo } from '../src/lib/scene.ts';
 
 const pin = () => openJobFile(readFileSync(new URL('../../../packages/cam/test/parts/mill/cross-drilled-pin.json', import.meta.url), 'utf8'));
 
@@ -80,12 +80,33 @@ describe('the round bar in the preview', () => {
     expect(up === undefined || up.point.y > 5).toBe(true);
   });
 
-  it("the rotary's chuck: a cylinder of its diameter behind the jaw face", () => {
-    const box = new THREE.Box3().setFromPoints(vertices(rotaryChuck(rotaryOf(job)!.chuck)));
-    expect(box.min.x).toBeCloseTo(-40);
+  it("the rotary's chuck: a cylinder of its diameter behind the jaw face, no tailstock unless one is set", () => {
+    const chuck = rotaryOf(job)!.chuck;
+    const g = rotaryChuck(job)!;
+    expect(g.children.length).toBe(1);
+    const box = new THREE.Box3().setFromPoints(vertices(g));
+    expect([box.min.x, box.max.x, box.max.y, box.max.z]).toEqual([chuck.x0, chuck.x1, chuck.r, chuck.r].map((n) => expect.closeTo(n)));
     expect(box.max.x).toBeCloseTo(0);
-    expect(box.max.y).toBeCloseTo(30);
-    expect(box.max.z).toBeCloseTo(30);
+  });
+
+  it('the tailstock, when set, against the free end at its size; with the chuck on the right, the other way round', () => {
+    const len = job.stock.kind === 'round' ? job.stock.length : 0;
+    const rot = job.machine.rotary!;
+    const withTail = { ...job, machine: { ...job.machine, rotary: { ...rot, tailstock: { diameter: 24, length: 50 } } } };
+    const [, tail] = rotaryChuck(withTail)!.children;
+    const box = new THREE.Box3().setFromPoints(vertices(tail!));
+    expect([box.min.x, box.max.x, box.max.y, box.max.z]).toEqual([len, len + 50, 12, 12].map((n) => expect.closeTo(n)));
+    const right = { ...withTail, machine: { ...withTail.machine, rotary: { ...withTail.machine.rotary, chuckSide: 'right' as const } } };
+    const [c2, t2] = rotaryChuck(right)!.children;
+    expect(new THREE.Box3().setFromPoints(vertices(c2!)).min.x).toBeCloseTo(len);
+    expect(new THREE.Box3().setFromPoints(vertices(t2!)).max.x).toBeCloseTo(0);
+    expect(new THREE.Box3().setFromPoints(vertices(t2!)).min.x).toBeCloseTo(-50);
+  });
+
+  it('no rotary fixture for block stock or on a lathe', () => {
+    expect(rotaryChuck(EXAMPLES.mill())).toBeNull();
+    expect(rotaryChuck({ ...EXAMPLES.mill(), machine: millWithRotary(60, 40) })).toBeNull();
+    expect(rotaryChuck(EXAMPLES.lathe())).toBeNull();
   });
 });
 
@@ -149,6 +170,19 @@ describe('the part and its toolpath turn with A', () => {
       expect(end.y).toBeCloseTo(s.move.to.y, 4);
       expect(end.z).toBeCloseTo(s.move.to.z, 4);
     }
+  });
+
+  it("a connected machine's A turns the part; without one it stays at the scrubbed angle", () => {
+    const g = new THREE.Group();
+    turnTo(g, partAngle(job, 120, 90));
+    expect(g.rotation.x).toBeCloseTo(-Math.PI / 2);
+    expect(partAngle(job, 120, undefined)).toBe(120);
+    expect(partAngle(job, 0, undefined)).toBe(0);
+    // +A turning the top to the front: the program's angles are written negated, so the machine's are read back so
+    const front = { ...job, machine: { ...job.machine, rotary: { ...job.machine.rotary!, positive: 'top-to-front' as const } } };
+    expect(partAngle(front, 0, -90)).toBe(90);
+    // block stock: nothing turns, whatever the controller says
+    expect(partAngle(EXAMPLES.mill(), 0, 90)).toBe(0);
   });
 
   it('a job with no A stays at 0, its toolpath drawn as before', () => {
