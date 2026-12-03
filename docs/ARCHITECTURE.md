@@ -158,9 +158,12 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   (localStorage).
 - **Simulated workshop** (`apps/web/src/lib/sim/`, `simworld.ts`): the setups on the simulated
   mill's table as solids (boxes, the block's top sloped, upright cylinders), with heights,
-  contact for a cutter and ray casting. The simulated controller's probe touches them, the
+  contact for a cutter and ray casting; for round stock, the bar in the rotary's chuck (a
+  cylinder along X, off-centre, undersize, its axis off Y0/Z0 and out of line) turned with A. The simulated controller's probe touches them, the
   simulated camera draws them (its laser with a shadow map and a limited fan, a webcam's lag and
   noise), and the tests cast the laser's rays at them to scan each setup without a browser.
+  Probing routines that need no controller (`probing.ts`: when one refuses to start, finding the
+  rotary's axis from its touches) run in the tests against the same solids.
 - **Agent** (`agent/src/loop.ts`): the 4k7 loop. The model sees a compact job state with every
   user message, edits through tools that answer with fresh checks, may ask one question per turn,
   and is sent back to fix errors when it tries to finish with any.

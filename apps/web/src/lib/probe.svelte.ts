@@ -12,6 +12,7 @@ import { simWorld } from './simworld.ts';
 import { store } from './store.svelte.ts';
 import { tooling } from './tooling.svelte.ts';
 import { analyseSurface, type SurfaceResult } from './surface.ts';
+import { findAxis, refusal } from './probing.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -124,37 +125,14 @@ class Probe {
     return hit.mpos[i]! - wco[i]!;
   }
 
-  async #run<T>(name: string, f: () => Promise<T>): Promise<T | null> {
+  async #run<T>(name: string, f: () => Promise<T>, wants: readonly string[] = ['block']): Promise<T | null> {
     if (this.busy) return null;
     this.error = '';
     this.result = '';
     this.#stop = false;
-    if (!machine.connected) {
-      this.error = 'Connect the machine first.';
-      return null;
-    }
-    if (machine.status?.state !== 'Idle') {
-      this.error = 'The machine must be idle.';
-      return null;
-    }
-    if (store.job.stock.kind !== 'block') {
-      this.error = 'Probing is for the mill.';
-      return null;
-    }
-    if (machine.job === 'running' || machine.job === 'paused') {
-      this.error = 'Not while the program runs (at a tool change it waits: then yes).';
-      return null;
-    }
-    if ((machine.status?.spindle ?? 0) > 0) {
-      this.error = 'The spindle is on: stop it (M5) before touching anything with the cutter.';
-      return null;
-    }
-    if (!machine.probeTested) {
-      this.error = 'Test the circuit first: hold the plate (or the clip) against the cutter until the probe input reads closed. With a broken wire the cutter would not stop at the plate.';
-      return null;
-    }
-    if (this.touching) {
-      this.error = 'The probe input is closed already: is the plate or the clip touching the cutter?';
+    const no = refusal({ connected: machine.connected, state: machine.status?.state, stock: store.job.stock.kind, wants, job: machine.job, spindle: machine.status?.spindle ?? 0, tested: machine.probeTested, touching: this.touching });
+    if (no) {
+      this.error = no;
       return null;
     }
     this.busy = true;
@@ -330,6 +308,47 @@ class Probe {
       const ang = (a * 180) / Math.PI;
       this.result = `Work zero on the corner (it was ${(cx).toFixed(3)}, ${(cy).toFixed(3)}, ${(top - stock.top).toFixed(3)} off). The front edge is ${Math.abs(ang) < 0.05 ? 'square to X' : `turned ${ang.toFixed(2)}° against X: square the block, or the cuts will be turned against it by as much`}.`;
     });
+  }
+
+  /**
+   * Round stock in the rotary: find its axis by touching (probing.ts, findAxis), clip on the bar.
+   * Start above the bar, over its middle, higher than its top. Sets Y0 and Z0 on the axis (in the
+   * middle of the touched length) and X on the free end face; reports the diameter, how far the
+   * bar runs off the axis and how far the axis runs out of line with X (not compensated).
+   */
+  async findAxis(toolDiameter: number): Promise<void> {
+    await this.#run(
+      'Finding the axis',
+      async () => {
+        const stock = store.job.stock as Extract<typeof store.job.stock, { kind: 'round' }>;
+        if (!store.job.machine.rotary) throw new Error('Set the rotary up in the machine settings first.');
+        if (machine.simulated) simWorld.toolDiameter = toolDiameter;
+        const chuckSide = store.job.machine.rotary?.chuckSide ?? 'left';
+        const a = machine.status?.wposA ?? 0;
+        const f = await findAxis(
+          {
+            moveTo: (p) => this.#moveTo(p),
+            touch: (axis, dir, dist) => this.#touch(axis, dir, dist),
+            // A on a G0 of its own, the cutter clear above the bar
+            turn: async (to) => {
+              await this.#do(`G90 G0 ${store.job.machine.rotary?.letter ?? 'A'}${fixed(to, 3)}`);
+              await this.#settle();
+            },
+            step: (text) => (this.step = text),
+          },
+          stock,
+          toolDiameter / 2,
+          { z: this.#wpos()[2], a, chuckSide },
+        );
+        const wco = this.#wco();
+        const x0 = chuckSide === 'left' ? f.end - stock.length : f.end;
+        await this.#do(`G10 L2 P1 X${fixed(wco[0] + x0, 3)} Y${fixed(wco[1] + f.y, 3)} Z${fixed(wco[2] + f.z, 3)}`);
+        await this.#settle();
+        const skew = Math.hypot(...f.skew);
+        this.result = `Y0 and Z0 on the axis (it was ${f.y.toFixed(3)}, ${f.z.toFixed(3)} off), X on the end face. The bar is Ø${f.diameter.toFixed(3)} and its centre runs ${f.off.toFixed(3)} mm off the axis (${(2 * f.off).toFixed(3)} on a dial). ${f.skew.every((v) => v === 0) ? 'Too short to tell whether the axis runs along X.' : skew < 0.02 ? 'The axis runs along X.' : `The axis runs out of line with X by ${f.skew[0].toFixed(3)} mm in Y and ${f.skew[1].toFixed(3)} in Z per 100 mm: tram the rotary (or the tailstock); nothing is compensated.`}`;
+      },
+      ['round'],
+    );
   }
 }
 

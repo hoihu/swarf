@@ -4,7 +4,7 @@
  * zero; the real block is a little off from the job's (`StockError`) and the holding follows the
  * real block, the way it would on a real table.
  */
-import type { Solid } from './solids.ts';
+import type { Bar, Solid } from './solids.ts';
 
 export type SetupName = 'side' | 'block' | 'toe' | 'straps' | 'vise';
 
@@ -127,4 +127,26 @@ export function buildSetup(s: BlockStock, e: StockError, setup: SetupName): Worl
     }
   }
   return { solids, floor };
+}
+
+/**
+ * The real bar in the rotary's chuck against the job's: its centre `off` mm from the axis of
+ * rotation (at `phase` degrees from +Y towards +Z at A0), thinner or thicker, further out of the
+ * chuck; the axis itself `dy`/`dz` off Y0/Z0 and out of line with X (`skew`, mm per mm in Y and Z).
+ */
+export interface BarError {
+  off: number;
+  phase: number;
+  diameter: number;
+  dy: number;
+  dz: number;
+  skew: [number, number];
+  length: number;
+}
+
+/** The bar with the rotary at `a` degrees (positive A takes the top to the back, +Y). */
+export function buildBar(s: { diameter: number; length: number }, e: BarError, a: number, chuckSide: 'left' | 'right' = 'left'): Bar {
+  const t = ((e.phase - a) * Math.PI) / 180;
+  const [x0, x1] = chuckSide === 'left' ? [0, s.length + e.length] : [-e.length, s.length];
+  return { x0, x1, y: e.dy + e.off * Math.cos(t), z: e.dz + e.off * Math.sin(t), r: (s.diameter + e.diameter) / 2, slope: e.skew };
 }
