@@ -32,17 +32,21 @@ export function millSafeZ(job: Job): number {
 
 /**
  * A rotary job (round stock on a mill with a rotary), in work coordinates (X0 the bar's left end,
- * Y0 Z0 on the axis): what turns with A, each a cylinder along X from x0 to x1, and the height
- * at or above which A may turn (above the swing of both, plus the clearance). null: not one.
+ * Y0 Z0 on the axis): what turns with A, each a cylinder along X from x0 to x1, the tailstock
+ * when one is fitted (it does not turn), and the height at or above which A may turn and the
+ * tool waits (above all of them, plus the clearance). null: not one.
  */
-export function rotaryOf(job: Job): { bar: Round; chuck: Round; clear: number } | null {
+export function rotaryOf(job: Job): { bar: Round; chuck: Round; tail?: Round; clear: number } | null {
   const rot = job.machine.rotary;
   if (job.machine.kind !== 'mill' || job.stock.kind !== 'round' || !rot) return null;
   const len = job.stock.length;
   const bar = { x0: 0, x1: len, r: job.stock.diameter / 2 };
   const cr = rot.chuckDiameter / 2;
   const chuck = rot.chuckSide === 'left' ? { x0: -rot.chuckLength, x1: 0, r: cr } : { x0: len, x1: len + rot.chuckLength, r: cr };
-  return { bar, chuck, clear: Math.max(bar.r, cr) + job.machine.clearance };
+  // the tailstock: its centre and barrel taken as one cylinder from the bar's free end outwards
+  const ts = rot.tailstock;
+  const tail = ts && (rot.chuckSide === 'left' ? { x0: len, x1: len + ts.length, r: ts.diameter / 2 } : { x0: -ts.length, x1: 0, r: ts.diameter / 2 });
+  return { bar, chuck, ...(tail ? { tail } : {}), clear: Math.max(bar.r, cr, tail?.r ?? 0) + job.machine.clearance };
 }
 
 /** A cylinder lying along X. */

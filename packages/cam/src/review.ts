@@ -116,6 +116,12 @@ export function reviewJob(job: Job, analysis: Analysis): Diagnostic[] {
     }
   }
 
+  // round stock far out of the jaws with nothing at its free end: it springs away from the cutter
+  if (job.machine.kind === 'mill' && job.stock.kind === 'round' && job.machine.rotary && !job.machine.rotary.tailstock) {
+    const { length, diameter } = job.stock;
+    if (length > 4 * diameter + 1e-9) add('ROTARY_OVERHANG', `The bar stands ${fixed(length, 1)} mm out of the jaws, ${(length / diameter).toFixed(1)} times its Ø${fixed(diameter, 2)}, with nothing holding its free end: it springs away from the cutter and chatters out there. Hold it shorter, support the end with a tailstock (and enter it in the machine settings), or take light cuts near the end.`);
+  }
+
   // round stock in a rotary held by its motor only: a deep cut well off the axis twists the part against it
   if (job.machine.kind === 'mill' && job.stock.kind === 'round' && job.machine.rotary?.holding === 'motor') {
     const R = job.stock.diameter / 2;

@@ -166,11 +166,14 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     if (rot && tool) {
       const r = (tool.diameter ?? 0) / 2;
       const p = [from, ...pts].find((q) => inRound(q, r, rot.chuck));
-      for (const s of above(tool)) {
-        const q = [from, ...pts].find((q) => inRound(up(q, s.dz), s.r, rot.chuck));
-        if (q && !p) once({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into the rotary's chuck with the tip near ${fmt(q, false)}: keep it clear of the jaws, or use a longer tool.`, opId, move: index });
-      }
+      const t = rot.tail && [from, ...pts].find((q) => inRound(q, r, rot.tail!));
+      for (const [c, what] of [[rot.chuck, "the rotary's chuck"], [rot.tail, 'the tailstock']] as const)
+        for (const s of c ? above(tool) : []) {
+          const q = [from, ...pts].find((q) => inRound(up(q, s.dz), s.r, c!));
+          if (q && !p && !t) once({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into ${what} with the tip near ${fmt(q, false)}: keep it clear of ${c === rot.chuck ? 'the jaws' : 'it'}, or use a longer tool.`, opId, move: index });
+        }
       if (p) once({ severity: 'error', code: 'ROTARY_CHUCK', message: `T${tool.id} runs into the rotary's chuck (Ø${rot.chuck.r * 2}, X${rot.chuck.x0} to X${rot.chuck.x1}) near ${fmt(p, false)}: keep it clear of the jaws.`, opId, move: index });
+      if (t) once({ severity: 'error', code: 'TAILSTOCK', message: `T${tool.id} runs into the tailstock (its centre and barrel, Ø${rot.tail!.r * 2}, X${rot.tail!.x0} to X${rot.tail!.x1}) near ${fmt(t, false)}: keep the cuts on the bar, clear of its free end.`, opId, move: index });
     }
     if (lathe) {
       const lm = material as LatheMaterial;

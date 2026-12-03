@@ -11,6 +11,7 @@ import { MATERIALS } from './materials.ts';
 import { segmentStats } from './planner.ts';
 import { arcPoints, walk, type Program } from './program.ts';
 import { toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
+import { rotaryOf } from './ops/context.ts';
 
 interface SheetTool {
   id: number;
@@ -59,6 +60,12 @@ export interface Sheet {
   problems: { severity: string; message: string }[];
   /** Which setup of how many this is, and how the block is turned for it (null: the job is one setup). */
   setup: { n: number; of: number; name: string; how: string } | null;
+  /**
+   * Round stock in the rotary (null: any other job): the axis letter, which way it turns, the
+   * angles the part is cut at, as the machine is told them, in the order the program visits
+   * them, and the height at or above which it turns A.
+   */
+  rotary: { letter: string; direction: string; angles: number[]; clear: number } | null;
 }
 
 const z = (v: number) => `Z${v > 0 ? '+' : ''}${fixed(v, 2)}`;
@@ -177,7 +184,8 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     if (tr) holding.push(`The tools come to ${z(tr.z)}: ${fixed(tr.z - jaws, 1)} mm from the jaws`);
   } else if (st.kind === 'round') {
     stock.push(`Round bar Ø${fixed(st.diameter, 2)} mm, ${fixed(st.length, 1)} mm out of the rotary's chuck`);
-    zero.push("X0: the bar's left end; Y0 Z0: on the axis of rotation; A0: where you set it");
+    const left = job.machine.rotary?.chuckSide !== 'right';
+    zero.push(`X0: the bar's left end, ${left ? 'at the jaw face' : 'its free end'}`, 'Y0 Z0: on the axis of rotation (find it by touching the bar)', `${job.machine.rotary?.letter ?? 'A'}0: where you set it`);
     holding.push(`The tool waits at ${z(p.home.z)} before the program, at tool changes and after it`);
   } else {
     stock.push(`Block ${fixed(st.x, 1)} × ${fixed(st.y, 1)} × ${fixed(st.z, 1)} mm (X × Y × Z)`);
@@ -205,6 +213,22 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     stops,
     travel: min && max ? { min, max } : null,
     problems: analysis.diagnostics.map((d) => ({ severity: d.severity, message: d.message })),
+    rotary: rotaryPage(job, p),
     setup: job.setups ? { n: job.setups.at + 1, of: job.setups.others.length + 1, name: job.setups.name, how: job.setups.at > 0 ? (TURNS.find((t) => t.turn === job.setups!.turn)?.how ?? '') : '' } : null,
+  };
+}
+
+function rotaryPage(job: Job, p: Program): Sheet['rotary'] {
+  const rot = rotaryOf(job) && job.machine.rotary;
+  if (!rot) return null;
+  const back = rot.positive === 'top-to-back';
+  const angles: number[] = [];
+  // where it cuts (not the turns past an angle that take up the backlash)
+  for (const { a, move } of walk(p)) if (move.type !== 'rapid' && a !== angles.at(-1)) angles.push(a);
+  return {
+    letter: rot.letter,
+    direction: `+${rot.letter} turns the top of the part to the ${back ? 'back (away from you)' : 'front (towards you)'}`,
+    angles: angles.map((a) => (back ? a : -a) + 0),
+    clear: rotaryOf(job)!.clear,
   };
 }
