@@ -9,7 +9,7 @@
  * the flood output (A:F in the status), which the simulated camera reads as the line laser.
  *
  * Aux outputs (`aux`, as many as `auxOutputs`): M64/M65 P n switch output n on/off at once, M62/M63 P n
- * with the next move. A P beyond the outputs, none, or not a whole number is refused (error 20, 28, 23),
+ * with the next move. G4 waits for the moves before it (as grbl's dwell does), so an M65 after it is in step. A P beyond the outputs, none, or not a whole number is refused (error 20, 28, 23),
  * and so is M7 on a build without it (`m7: false`). A reset clears aux unless `resetClearsAux: false`.
  * Which errors a real grblHAL gives for these is still to be read.
  *
@@ -62,6 +62,8 @@ interface Motion {
   rapid?: boolean;
   /** Done when the motion queued before it is over (the spindle switches in step with the moves). */
   then?: () => void;
+  /** G4: lines after it wait until the moves before it are done (the dwell itself takes no time here). */
+  dwell?: boolean;
   /** G38.2/.3: stop on contact; .4/.5: stop when contact is lost. `fail`: alarm when it never happens. */
   probe?: { towards: boolean; fail: boolean };
 }
@@ -96,7 +98,7 @@ export class SimGrbl implements Transport {
   #timer: ReturnType<typeof setInterval>;
   #last = Date.now();
   #closed = false;
-  /** Lines held back while a probing move runs (grbl parses nothing else meanwhile). */
+  /** Lines held back while a probing move or a dwell runs (grbl parses nothing else meanwhile). */
   #held: string[] = [];
   #alarm = false;
   /** Flood (M8) and mist (M7) outputs. */
@@ -210,10 +212,9 @@ export class SimGrbl implements Transport {
     }
     for (const raw of data.split('\n')) {
       const line = raw.trim();
-      if (!line) continue;
-      if (this.#probing()) this.#held.push(line);
-      else this.#answer(line);
+      if (line) this.#held.push(line);
     }
+    this.#release();
   }
 
   async close(): Promise<void> {
@@ -226,9 +227,10 @@ export class SimGrbl implements Transport {
     if (r !== null) this.#emit(`${r}\r\n`);
   }
 
-  #probing(): boolean {
+  /** A probe under way, or a G4 waiting for the moves before it: the lines that come meanwhile wait. */
+  #holding(): boolean {
     const m = this.#queue[0];
-    return !!m && m !== 'M0' && !!m.probe;
+    return (!!m && m !== 'M0' && !!m.probe) || this.#queue.some((q) => q !== 'M0' && q.dwell);
   }
 
   /** Spindle speed override, percent. */
@@ -290,6 +292,7 @@ export class SimGrbl implements Transport {
     let spin: boolean | null = null;
     let auxM: number | null = null;
     let P: number | null = null;
+    let dwell = false;
     for (const w of words) {
       if (w.l === 'G' && Math.abs(w.v - Math.round(w.v)) > 1e-6) {
         if (Math.abs(w.v - 38.2) < 1e-6) probe = { towards: true, fail: true };
@@ -313,6 +316,7 @@ export class SimGrbl implements Transport {
         else if (w.v === 91) absolute = false;
         else if ([0, 1, 2, 3, 33].includes(w.v)) motion = w.v;
         else if (w.v === 10) g10 = true;
+        else if (w.v === 4) dwell = true;
       } else if (w.l === 'L') L = w.v;
       else if (w.l === 'X' || w.l === 'Y' || w.l === 'Z') axes[w.l] = w.l === 'X' && this.lathe ? w.v / 2 : w.v;
       else if (w.l === 'A') {
@@ -353,6 +357,11 @@ export class SimGrbl implements Transport {
     if (m0) {
       this.#queue.push('M0');
       return 'ok';
+    }
+    if (dwell && !jog && this.#queue.length) {
+      // a dwell waits for the planner to empty, as grbl's does: answered, and the next line read, once the moves before it are done
+      this.#queue.push({ to: this.#end(), a: this.#endA(), f: 1, jog: false, dwell: true, then: () => (this.#emit('ok\r\n'), this.#release()) });
+      return null;
     }
     if (!Object.keys(axes).length && a === null) return probe ? 'error:26' : 'ok';
     if ((jog || probe) && f === null && !this.#feed) return 'error:22';
@@ -407,12 +416,16 @@ export class SimGrbl implements Transport {
       this.#emit('ALARM:5\r\n');
       return;
     }
-    const held = this.#held;
-    this.#held = [];
-    for (const line of held) {
-      if (this.#probing()) this.#held.push(line);
-      else this.#answer(line);
-    }
+    this.#release();
+  }
+
+  #releasing = false;
+  /** Answer the lines that came, in order, until a probe or a dwell has to wait (a line written while answering joins the end). */
+  #release(): void {
+    if (this.#releasing) return;
+    this.#releasing = true;
+    while (this.#held.length && !this.#holding()) this.#answer(this.#held.shift()!);
+    this.#releasing = false;
   }
 
   /** The feed rate of the move under way as the report gives it (0 when nothing moves). */

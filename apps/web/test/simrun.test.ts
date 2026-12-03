@@ -6,21 +6,25 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { EXAMPLES, Job, analyze, emit, errorsOf, hasErrors, resumeFrom } from '@swarf/cam';
-import { SimGrbl, Streamer, type JobState } from '@swarf/grbl';
+import { SimGrbl, Streamer, type JobState, type SimOptions } from '@swarf/grbl';
 import { simWorld } from '../src/lib/simworld.ts';
 import type { SetupName } from '../src/lib/sim/setups.ts';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Run the job's program at 400× on a simulated mill holding the block in `setup`; resume at every tool change. */
-async function run(job: Job, setup: SetupName): Promise<{ states: JobState[]; crashes: typeof simWorld.crashes; changes: number; sim: SimGrbl }> {
+async function run(job: Job, setup: SetupName, o: SimOptions = {}, look: { change?: (sim: SimGrbl) => void; cut?: (sim: SimGrbl) => void } = {}): Promise<{ states: JobState[]; crashes: typeof simWorld.crashes; changes: number; sim: SimGrbl }> {
   const a = analyze(job);
-  const sim = new SimGrbl({ wco: [-200, -120, -80], mpos: [-160, -95, -30], speed: 400, rapid: 3000 });
+  const sim = new SimGrbl({ wco: [-200, -120, -80], mpos: [-160, -95, -30], speed: 400, rapid: 3000, ...o });
   simWorld.origin = [...sim.wco] as [number, number, number];
   simWorld.setup = setup;
   simWorld.plate = null;
   simWorld.crashes = [];
-  sim.onStep = (p, m) => simWorld.watch(job, p, m.jog ? 'jog' : m.rapid ? 'rapid' : 'feed');
+  sim.onStep = (p, m) => {
+    // (a feed that moves: the spindle's and the dwell's places in the queue move nothing)
+    if (!m.rapid && !m.jog && p.some((v, i) => v !== sim.pos[i])) look.cut?.(sim);
+    simWorld.watch(job, p, m.jog ? 'jog' : m.rapid ? 'rapid' : 'feed');
+  };
   const states: JobState[] = [];
   const s = new Streamer(sim, { job: (st) => states.push(st) }, { pollMs: 4 });
   await wait(20);
@@ -35,6 +39,7 @@ async function run(job: Job, setup: SetupName): Promise<{ states: JobState[]; cr
       expect(sim.spindle).toBe(0);
       expect(sim.state).toBe('Idle');
       expect(sim.pos[2] - sim.wco[2]).toBeCloseTo(a.program.home.z, 6);
+      look.change?.(sim);
       changes++;
       simWorld.toolDiameter = dia(tools[changes]!);
       expect((await s.request('G10 L20 P1 Z' + a.program.home.z)).ok).toBe(true);
@@ -64,6 +69,26 @@ describe('programs on the simulated mill', () => {
     expect(r.sim.spindle).toBe(0);
     // back at the travel position
     expect(r.sim.pos.map((v, i) => v - r.sim.wco[i]!)).toEqual([0, 0, analyze(job).program.home.z]);
+  }, 30000);
+
+  it('with flood, mist and aux outputs: each tool change and the end leave every output off, also where a reset keeps aux on', async () => {
+    const job = EXAMPLES.mill();
+    job.machine.functions.find((f) => f.id === 'air')!.output = { kind: 'aux', p: 1, sync: true };
+    job.machine.functions.push({ id: 'through_spindle', name: 'Through-spindle', output: { kind: 'aux', p: 3, sync: false }, wait: 0.1 });
+    job.tools.find((t) => t.id === 2)!.functions = ['flood', 'air'];
+    job.tools.find((t) => t.id === 1)!.functions = ['mist', 'through_spindle'];
+    job.operations[2]!.functions = ['flood'];
+    expect(hasErrors(analyze(job).diagnostics)).toBe(false);
+    // what was on while cutting, by tool (T2, T1, T3 in that order)
+    const seen = new Set<string>();
+    let k = 0;
+    const on = (sim: SimGrbl) => [sim.flood && 'flood', sim.mist && 'mist', ...sim.aux.map((a, p) => a && `aux ${p}`)].filter(Boolean).join(' ');
+    const off = (sim: SimGrbl) => expect(on(sim)).toBe('');
+    const r = await run(job, 'toe', { resetClearsAux: false }, { change: (sim) => (off(sim), k++), cut: (sim) => seen.add(`${k}: ${on(sim)}`) });
+    expect(r.states.at(-1)).toBe('done');
+    expect(r.changes).toBe(2);
+    off(r.sim);
+    expect([...seen]).toEqual(['0: flood aux 1', '1: mist aux 3', '2: flood']);
   }, 30000);
 
   it('in the vise without parallels: the through holes drill into the vise bed, as the check warns', async () => {

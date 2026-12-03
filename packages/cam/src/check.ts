@@ -10,6 +10,7 @@ import { alignPieces, alignmentChecks, type Aligned } from './align.ts';
 import { carried } from './carry.ts';
 import { plannedSeconds } from './planner.ts';
 import { intentChecks } from './intent.ts';
+import { outputChecks } from './outputs.ts';
 import { cone, toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
 import { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';
 import { rotaryOf, type Round } from './ops/context.ts';
@@ -295,7 +296,7 @@ function work(job: Job, part: 1 | 2): Analysis {
     program: gen.program,
     aligned,
     // (program 1 of a measured finish does not make the finished part: the contract is program 2's)
-    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...(gen.measure && part === 1 ? [] : intentChecks(job, sim))],
+    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...outputChecks(job, gen.program), ...(gen.measure && part === 1 ? [] : intentChecks(job, sim))],
     material: sim.material,
     seconds: plannedSeconds(gen.program, job.machine),
     moves,

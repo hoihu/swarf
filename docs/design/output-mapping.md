@@ -1,6 +1,6 @@
 # Coolant and other outputs, per tool (design)
 
-Status: proposal; the schema (PR 1, M8a) is in, nothing reads it yet. Question: how does the user say which machine function (flood,
+Status: the schema (PR 1, M8a), the simulator (PR 2, M8b) and the emitter and checks (PR 3, M8c) are in; no UI yet. Question: how does the user say which machine function (flood,
 mist, air blast, dust shoe / vacuum, line laser, or one they define) a tool or operation uses,
 and which controller output drives it on this machine, without ever typing G-code?
 
@@ -9,7 +9,9 @@ particular machine, wiring or controller build; see [Decisions](#decisions-2026-
 
 ## Where we are
 
-- `emit.ts` writes no M7/M8/M9. Every program runs dry.
+- Since M8c `emit.ts` switches the outputs as below (before it, every program ran dry). Beyond the
+  design: a `G4 P0` also comes before the offs at a tool change and at the end, so an `M65` (at once)
+  cannot overtake the moves before it; the simulator's G4 now waits for the queued moves as grbl's does.
 - The grbl simulator (`packages/grbl/src/sim.ts`) knows M7, M8, M9 (`flood`, `mist`, `A:FM` in the
   status) and clears them on reset. Since M8b it also knows M64/M65 P n (at once) and M62/M63 P n
   (with the next move) on `aux`, refuses a P beyond `auxOutputs` (default 4) and M7 with `m7: false`,

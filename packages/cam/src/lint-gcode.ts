@@ -8,12 +8,20 @@
  * the mill no sideways rapid below a height the program already rapided up to since its last cut.
  * Given a rotary (indexed work), its letter is read too: alone on a G0, at the clear height, within
  * the travel, and said before the first cut and again after every M0. Without it, A stays outside.
+ * Outputs: M7/M8/M9, and M62–M65 alone on their line with one whole-number P (below `auxOutputs`
+ * when that is known); all of them off again at the end.
  */
 import type { Diagnostic } from './diagnostic.ts';
 import type { MachineKind, Rotary } from './schema.ts';
 
 /** What the lint is told about the rotary: its letter, the Z it turns at or above, its travel. */
-export type LintRotary = Pick<Rotary, 'letter' | 'travel'> & { clear: number };
+type LintRotary = Pick<Rotary, 'letter' | 'travel'> & { clear: number };
+
+export interface LintOptions {
+  rotary?: LintRotary;
+  /** The controller's aux outputs (M62–M65 P 0…n-1); absent: unknown, any whole P. */
+  auxOutputs?: number;
+}
 
 type LintError = Diagnostic & { severity: 'error'; line: number };
 
@@ -22,7 +30,8 @@ const SUBSET_G: Record<MachineKind, Set<string>> = {
   lathe: new Set([...COMMON_G, '7', '8', '18', '33', '97']),
   mill: new Set([...COMMON_G, '17']),
 };
-const SUBSET_M = new Set(['0', '2', '3', '4', '5', '30']);
+const SUBSET_M = new Set(['0', '2', '3', '4', '5', '7', '8', '9', '30', '62', '63', '64', '65']);
+const AUX_M = ['62', '63', '64', '65'];
 const LETTERS: Record<MachineKind, string> = { lathe: 'GMXZIKFSP', mill: 'GMXYZIJFSP' };
 /** The modes that must be in force before the first move: [needed one of, what to say]. */
 const MODES: Record<MachineKind, [string[], string][]> = {
@@ -54,7 +63,7 @@ export function words(line: string): { l: string; v: string }[] {
   return [...uncommented(line).matchAll(WORD)].map((m) => ({ l: m[1]!, v: m[2]! }));
 }
 
-export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintRotary } = {}): LintError[] {
+export function lintGcode(text: string, kind: MachineKind, opt: LintOptions = {}): LintError[] {
   const rot = opt.rotary;
   const letters = LETTERS[kind] + (rot?.letter ?? '');
   const out: LintError[] = [];
@@ -72,6 +81,8 @@ export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintR
   const at = { X: NaN, Y: NaN, Z: NaN };
   let top = -Infinity; // mill: the highest Z rapided to since the last cut
   let aSaid = false; // the rotary's angle said since the start or the last M0
+  let coolant = false; // M7 or M8 on, not yet M9
+  const aux = new Set<number>(); // aux outputs on
 
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -86,7 +97,9 @@ export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintR
     const val: Partial<Record<string, number>> = {};
     const g: string[] = [];
     const m: string[] = [];
+    let ps = 0;
     for (const w of words(code)) {
+      if (w.l === 'P') ps++;
       if (!letters.includes(w.l)) err(ln, 'UNSUPPORTED', `${w.l}${w.v} is outside the subset swarf writes for the ${kind}`);
       else if (w.l === 'G') {
         const c = String(Number(w.v));
@@ -99,6 +112,17 @@ export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintR
       } else val[w.l] = Number(w.v);
     }
     for (const c of g) seen.add(c);
+    // an aux output: M62–M65 alone with one whole-number P (G4 would read the P as well)
+    const am = m.filter((c) => AUX_M.includes(c));
+    if (am.length) {
+      const p = val.P!;
+      if (am.length > 1 || ps !== 1 || g.includes('4') || !Number.isInteger(p) || p < 0) err(ln, 'AUX_P', `M${am[0]} wants one whole-number P (the output), alone on its line`);
+      else if (opt.auxOutputs !== undefined && p >= opt.auxOutputs) err(ln, 'AUX_RANGE', `M${am[0]} P${p}: the controller has ${opt.auxOutputs} aux outputs (P0 to P${opt.auxOutputs - 1})`);
+      else if (am[0] === '62' || am[0] === '64') aux.add(p);
+      else aux.delete(p);
+    }
+    if (m.includes('7') || m.includes('8')) coolant = true;
+    if (m.includes('9')) coolant = false;
     if (g.includes('7')) dia = true;
     if (g.includes('8')) dia = false;
     if (val.F !== undefined) feed = val.F;
@@ -166,6 +190,7 @@ export function lintGcode(text: string, kind: MachineKind, opt: { rotary?: LintR
     if (!ended && (m.includes('30') || m.includes('2'))) {
       ended = ln;
       if (spindle) err(ln, 'SPINDLE_ON_AT_END', 'program ends with the spindle on (no M5 before it)');
+      if (coolant || aux.size) err(ln, 'OUTPUT_ON_AT_END', `program ends with ${[...(coolant ? ['M7/M8 (no M9 before it)'] : []), ...[...aux].map((p) => `aux output P${p}`)].join(' and ')} still on`);
     }
   }
   if (!ended) err(last, 'NO_END', 'program does not end with M30 or M2');

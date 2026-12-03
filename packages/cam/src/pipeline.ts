@@ -6,7 +6,7 @@
 import { errorsOf, resumeFrom, type Analysis } from './check.ts';
 import { emit, type Emitted } from './emit.ts';
 import type { Diagnostic } from './diagnostic.ts';
-import { lintGcode, type LintRotary } from './lint-gcode.ts';
+import { lintGcode, type LintOptions } from './lint-gcode.ts';
 import { rotaryOf } from './ops/context.ts';
 import type { Job, MachineKind } from './schema.ts';
 
@@ -33,19 +33,20 @@ export function runnable(job: Job, analysis: Analysis, o: { fromSegment?: number
   const rot = rotaryOf(job);
   const r = job.machine.rotary;
   const rotary = rot && r ? { letter: r.letter, travel: r.travel, clear: rot.clear } : undefined;
-  if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program, { aligned: analysis.aligned }), job.machine.kind, rotary);
+  const lint = { ...(rotary && { rotary }), auxOutputs: job.machine.controller.auxOutputs };
+  if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program, { aligned: analysis.aligned }), job.machine.kind, lint);
   const rest = resumeFrom(job, analysis.program, seg, analysis.part);
   // what the generator and the alignment say about operations still to run, and the simulation of the rest
   const done = new Set(analysis.program.segments.slice(0, seg).map((s) => s.opId));
   const found = [...analysis.diagnostics.filter((d) => d.move === undefined && !(d.opId && done.has(d.opId))), ...rest.diagnostics];
   const key = (d: Diagnostic) => `${d.code}|${d.opId ?? ''}|${d.move ?? ''}|${d.message}`;
   const unique = [...new Map(errorsOf(found).map((d) => [key(d), d])).values()];
-  return judge(unique, emit(job, rest.program, { fromSegment: seg, aligned: rest.aligned }), job.machine.kind, rotary);
+  return judge(unique, emit(job, rest.program, { fromSegment: seg, aligned: rest.aligned }), job.machine.kind, lint);
 }
 
 /** The emitted text with the check errors found for it: refused if there are any, or if the lint finds something. */
-export function judge(errors: Diagnostic[], emitted: Emitted, kind: MachineKind, rotary?: LintRotary): Runnable | Refused {
-  const lint: Blocker[] = lintGcode(emitted.text, kind, rotary ? { rotary } : {}).map((l) => ({ ...l, message: `G-code line ${l.line}: ${l.message}` }));
+export function judge(errors: Diagnostic[], emitted: Emitted, kind: MachineKind, opt: LintOptions = {}): Runnable | Refused {
+  const lint: Blocker[] = lintGcode(emitted.text, kind, opt).map((l) => ({ ...l, message: `G-code line ${l.line}: ${l.message}` }));
   const all = [...(errors as Blocker[]), ...lint];
   if (all.length) return { ok: false, errors: all };
   return { ok: true, text: emitted.text, lineOfMove: emitted.lineOfMove } as Runnable;

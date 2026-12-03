@@ -60,6 +60,23 @@ describe('lintGcode', () => {
     expect(codes(HEAD + 'G1 X1 oops\n' + END)).toEqual(['UNREADABLE@3']);
   });
 
+  it('takes M7, M8, M9 and M62 to M65 with a whole-number P, within the aux outputs when their count is known', () => {
+    expect(codes(HEAD + 'M8\nM7\nM9\nM64 P3\nM65 P3\nM62 P0\nG0 X10\nM63 P0\n' + END)).toEqual([]);
+    expect(codes(HEAD + 'M64\n' + END)).toEqual(['AUX_P@3']);
+    expect(codes(HEAD + 'M64 P1.5\n' + END)).toEqual(['AUX_P@3']);
+    expect(codes(HEAD + 'M65 P-1\n' + END)).toEqual(['AUX_P@3']);
+    expect(codes(HEAD + 'M64 P3 M65 P2\n' + END)).toEqual(['AUX_P@3']);
+    expect(codes(HEAD + 'G4 M64 P1\n' + END)).toEqual(['AUX_P@3']);
+    expect(lintGcode(HEAD + 'M64 P3\nM64 P2\nM65 P2\n' + END, 'lathe', { auxOutputs: 3 }).map((d) => `${d.code}@${d.line}`)).toEqual(['AUX_RANGE@3']);
+    expect(codes(HEAD + 'M66 P1\nM10\n' + END)).toEqual(['UNSUPPORTED@3', 'UNSUPPORTED@4']);
+  });
+
+  it('wants every output off at the end', () => {
+    expect(codes(HEAD + 'M8\nM64 P2\nM9\nM65 P2\n' + END)).toEqual([]);
+    expect(codes(HEAD + 'M8\n' + END)).toEqual(['OUTPUT_ON_AT_END@5']);
+    expect(codes(HEAD + 'M7\nM9\nM62 P1\n' + END)).toEqual(['OUTPUT_ON_AT_END@7']);
+  });
+
   it('wants every arc to end on its circle, from a known start', () => {
     const MILL = 'G21 G90 G94 G54\nG17\nS6000 M3\n';
     // centre X10 Y0 radius 10: ends on it, then 0.1 mm inside it
