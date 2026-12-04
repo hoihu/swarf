@@ -103,6 +103,14 @@ describe('setup sheet', () => {
     expect(s.travel!.max.z).toBeCloseTo(a.program.home.z, 6);
   });
 
+  it('lists each tool\'s and operation\'s functions with their outputs; dry is empty', () => {
+    const base = EXAMPLES.lathe();
+    const job = { ...base, tools: base.tools.map((t) => (t.id === 1 ? { ...t, functions: ['flood', 'air'] } : t)), operations: base.operations.map((o, i) => (i === 1 ? { ...o, functions: [] } : o)) };
+    const s = setupSheet(job, analyze(job));
+    expect(s.tools.map((t) => t.outputs)).toEqual(['Flood M8 + Air blast (not wired)', '']);
+    expect(s.ops.map((o) => o.outputs)).toEqual(['Flood M8 + Air blast (not wired)', '', 'Flood M8 + Air blast (not wired)', '']);
+  });
+
   it('says a job without clamps is held by nothing the checks know of', () => {
     const s = setupSheet(EXAMPLES.mill(), analyze(EXAMPLES.mill()));
     expect(s.holding[0]).toMatch(/No clamps or jaws entered/);

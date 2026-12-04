@@ -158,7 +158,7 @@
     <h2>Tools, in the order the program asks for them</h2>
     {#if pg.sheet.tools.length}
       <table>
-        <thead><tr><th class="box"></th><th>Tool</th><th>What</th><th>Reach</th>{#if pg.sheet.tools.some((t) => t.offset)}<th>Stored offset</th>{/if}<th>For</th><th class="r">Time</th></tr></thead>
+        <thead><tr><th class="box"></th><th>Tool</th><th>What</th><th>Reach</th>{#if pg.sheet.tools.some((t) => t.offset)}<th>Stored offset</th>{/if}{#if pg.sheet.tools.some((t) => t.outputs)}<th>Outputs</th>{/if}<th>For</th><th class="r">Time</th></tr></thead>
         <tbody>
           {#each pg.sheet.tools as t (t.id)}
             <tr>
@@ -167,6 +167,7 @@
               <td>{t.what}</td>
               <td>{t.reach || '–'}</td>
               {#if pg.sheet.tools.some((x) => x.offset)}<td>{t.offset || 'touch off'}</td>{/if}
+              {#if pg.sheet.tools.some((x) => x.outputs)}<td>{t.outputs || 'dry'}</td>{/if}
               <td>{t.ops.map((n) => `#${n}`).join(' ')}</td>
               <td class="r">{minutes(t.seconds)}</td>
             </tr>
@@ -180,10 +181,10 @@
     {#if pg.sheet.ops.length}
       <h2>Operations</h2>
       <table>
-        <thead><tr><th class="r">#</th><th>Operation</th><th>Tool</th><th class="r">rpm</th><th class="r">Feed, mm/min</th><th>Deepest</th><th class="r">Time</th></tr></thead>
+        <thead><tr><th class="r">#</th><th>Operation</th><th>Tool</th><th class="r">rpm</th><th class="r">Feed, mm/min</th><th>Deepest</th>{#if pg.sheet.ops.some((o) => o.outputs)}<th>Outputs</th>{/if}<th class="r">Time</th></tr></thead>
         <tbody>
           {#each pg.sheet.ops as o, i (i)}
-            <tr><td class="r">{o.n}</td><td>{o.label}</td><td>T{o.tool}</td><td class="r">{Math.round(o.rpm)}</td><td class="r">{o.feed ? Math.round(o.feed) : '–'}</td><td>{o.deepest || '–'}</td><td class="r">{minutes(o.seconds)}</td></tr>
+            <tr><td class="r">{o.n}</td><td>{o.label}</td><td>T{o.tool}</td><td class="r">{Math.round(o.rpm)}</td><td class="r">{o.feed ? Math.round(o.feed) : '–'}</td><td>{o.deepest || '–'}</td>{#if pg.sheet.ops.some((x) => x.outputs)}<td>{o.outputs || 'dry'}</td>{/if}<td class="r">{minutes(o.seconds)}</td></tr>
           {/each}
         </tbody>
       </table>
