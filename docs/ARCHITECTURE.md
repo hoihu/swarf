@@ -102,6 +102,21 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   (`Machine.spindleNose`), as wider cylinders stacked on the cutter, on every move against the
   obstacles and the rotary's chuck (`HOLDER_OBSTACLE`, an error) and against the material left
   (`HOLDER_CLEARANCE`, a warning). Not given: not checked, nothing changes.
+  Outputs (`cam/src/outputs.ts`, docs/design/output-mapping.md): a function an operation or its
+  tool wants that the machine has not wired, or does not know (`OUTPUT_UNWIRED`, a warning, an
+  error with `controller.unmapped: 'error'`), one on M7 where the controller has none
+  (`OUTPUT_NO_M7`), one on an aux output beyond the controller's count when that is known
+  (`OUTPUT_AUX_RANGE`), both errors, and one whose output also drives another function
+  (`OUTPUT_SHARED`, a warning).
+- **Outputs in the G-code** (`outputs.ts` `switcher`, used by `emit()`): a segment wants
+  `op.functions ?? tool.functions ?? []`, mapped through `machine.functions`. At its start, after
+  the spindle and its dwell (or a `G4 P0` when none came just before), what is no longer wanted
+  goes off (`M9`, switching back on what stays; `M65 P n`), then what is new comes on (`M8`, `M7`,
+  `M64 P n` or `M62 P n` when synchronised), then `G4 P<wait>` for the longest wait of those.
+  An unwired function is only a comment. Before every tool change and before the end: `G4 P0`
+  (so they follow the moves before them), `M9` and `M65 P n`; at the end for every output the
+  program used. Nothing is left to M30 or a reset. Only these words come from structured fields;
+  a function's name appears in comments only, without brackets or line breaks.
   Errors block the agent from finishing (fix budget 4), the G-code download (Job panel and
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
@@ -138,8 +153,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
 - **G-code lint** (`cam/src/lint-gcode.ts`): `lintGcode(text, kind)` reads only the emitted text,
   so it does not share check.ts's assumptions: modes (G21 G90 G94, the plane, G7/G8 and G97 on
   the lathe) before the first move, F > 0 before G1–G3 and K on G33, M3/M4 with S > 0 before a
-  cut (M5 and the M0 of a tool change turn it off), only the subset emit.ts writes, M5 then
-  M30/M2 at the end with no motion after; geometry: G2/G3 from a known start whose end lies on
+  cut (M5 and the M0 of a tool change turn it off), only the subset emit.ts writes (M62–M65 alone
+  on their line with one whole-number P, below `auxOutputs` when known), M5 then
+  M30/M2 at the end with no motion after and no output still on; geometry: G2/G3 from a known start whose end lies on
   the circle within 8 µm (I is a radius in G7), G33 moving Z and not X (no pull-out yet), and on
   the mill no sideways G0 below Z0 lower than a Z rapided to since the last cut. No rapid rule
   for the lathe: where the air is free there depends on the bar. Run inside `runnable`.

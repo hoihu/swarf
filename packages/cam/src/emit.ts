@@ -3,11 +3,12 @@
  * controllers run the same way: G0/G1/G2/G3 (XY arcs on the mill, ZX arcs on the lathe), G33 Z K for
  * threading (spindle sync), G17/G18, G21,
  * G90, G94, G54, G97, G4, G7/G8 (lathe diameter/radius mode), S/M3/M5, M0 for manual tool changes,
- * M30 (the full list: README "What works", G-code). No cutter compensation, canned cycles, macros or tool length offsets: the generator does
+ * M7/M8/M9 and M62–M65 P n for the machine's outputs (outputs.ts), M30 (the full list: README "What works", G-code). No cutter compensation, canned cycles, macros or tool length offsets: the generator does
  * all of that, so the preview shows exactly what the machine will do.
  */
 import { alignPieces, alignmentLines, type Aligned } from './align.ts';
 import { rotaryOf } from './ops/context.ts';
+import { switcher } from './outputs.ts';
 import { walk, type Program } from './program.ts';
 import { toolOf, type Job } from './schema.ts';
 
@@ -41,7 +42,8 @@ function stockLine(job: Job): string {
     : `stock: block ${num(s.x)} x ${num(s.y)} x ${num(s.z)}, raw top at Z${num(s.top)}, X0 Y0 = front left corner`;
 }
 
-const comment = (s: string) => `(${s.replace(/[()]/g, '')})`;
+// (no brackets and no line breaks: a comment stays one comment on one line, whatever a name says)
+const comment = (s: string) => `(${s.replace(/[()\x00-\x1f\x7f]/g, '')})`;
 
 /**
  * `fromSegment`: write the program from that segment on only (starting again after a stop, see
@@ -104,6 +106,8 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
   let tool: number | null = null;
   let rpm: number | null = null;
   let segIndex = -1;
+  // the machine's outputs: on at the start of a segment, all off before a tool change and the end
+  const sw = switcher(job, comment);
   for (const { seg, move, a } of walk(program)) {
     if (seg < from) {
       lineOfMove.push(-1);
@@ -117,7 +121,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
       lines.push(comment(`${s.opId}: ${s.label}, T${s.tool} ${t?.name ?? ''}`.trim()));
       if (s.tool !== tool) {
         // the tool before is at home by now (the last moves of its operation)
-        if (tool !== null) lines.push('M5');
+        if (tool !== null) lines.push(...sw.allOff(false), 'M5');
         lines.push(comment(`${tool === null ? 'Load' : 'Change to'} T${s.tool}: ${t?.name ?? '?'}, touch off, then cycle start`));
         lines.push(comment(`from wherever it is then, the tool goes ${lathe ? `along Z to Z${num(home.z)}, then to X${num(X(home.x))}` : `straight to Z${num(home.z)} (up, or DOWN if it stands higher), then to X${num(home.x)} Y${num(home.y)}`}`));
         lines.push(`M0`);
@@ -137,12 +141,14 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
         tool = s.tool;
         rpm = null;
       }
-      if (s.rpm !== rpm) {
+      const dwell = s.rpm !== rpm;
+      if (dwell) {
         lines.push(`S${s.rpm} M3`);
         // let the spindle get to speed (threading starts on the index pulse at speed)
         lines.push(rpm === null ? 'G4 P2' : 'G4 P1');
         rpm = s.rpm;
       }
+      lines.push(...sw.to(s, dwell));
     }
     const w: string[] = [];
     if (move.type === 'thread') {
@@ -190,6 +196,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
   }
 
   lines.push('');
+  lines.push(...sw.allOff(true));
   lines.push('M5');
   lines.push('M30');
   // a drawn move that went out in pieces: the line of its last piece

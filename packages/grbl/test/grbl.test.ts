@@ -468,6 +468,18 @@ describe('aux outputs (simulated controller)', () => {
     await done();
   });
 
+  it('G4 waits for the moves before it: an M65 after it switches when they are done, not at once', async () => {
+    const { sim, done } = await open({ speed: 1 });
+    await sim.write('M64 P1\nG1 X5 F3000\nG4 P0\nM65 P1\n');
+    await wait(30);
+    expect(sim.aux[1]).toBe(true);
+    await wait(150);
+    expect(sim.aux[1]).toBe(false);
+    await sim.write('M64 P1\nG1 X0\nM65 P1\n');
+    expect(sim.aux[1]).toBe(false);
+    await done();
+  });
+
   it('a P beyond the outputs, no P, or a P that is no whole number is refused, nothing switched', async () => {
     const { sim, s, done } = await open({ auxOutputs: 4 });
     expect((await s.request('M64 P9')).ok).toBe(false);
