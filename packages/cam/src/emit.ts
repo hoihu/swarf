@@ -3,7 +3,7 @@
  * controllers run the same way: G0/G1/G2/G3 (XY arcs on the mill, ZX arcs on the lathe), G33 Z K for
  * threading (spindle sync), G17/G18, G21,
  * G90, G94, G54, G97, G4, G7/G8 (lathe diameter/radius mode), S/M3/M5, M0 for manual tool changes,
- * M7/M8/M9 and M62–M65 P n for the machine's outputs (outputs.ts), M30 (the full list: README "What works", G-code). No cutter compensation, canned cycles, macros or tool length offsets: the generator does
+ * M7/M8/M9 and M62–M65 P n for the machine's outputs and the rotary's clamp (outputs.ts), M30 (the full list: README "What works", G-code). No cutter compensation, canned cycles, macros or tool length offsets: the generator does
  * all of that, so the preview shows exactly what the machine will do.
  */
 import { alignPieces, alignmentLines, type Aligned } from './align.ts';
@@ -129,7 +129,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
         modes();
         lines.push(`G0 Z${num(home.z)}`);
         if (rot) {
-          lines.push(A(a));
+          lines.push(...sw.release(), A(a), ...sw.clamp());
           pa = a;
         }
         lines.push(lathe ? `G0 X${num(X(home.x))}` : `G0 X${num(home.x)} Y${num(home.y)}`);
@@ -165,6 +165,7 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
       const sx = px ?? 0;
       const sy = py ?? 0;
       const pz0 = pz;
+      lines.push(...sw.clamp());
       w.push(code);
       w.push(...axes(move.to.x, move.to.y, move.to.z, true));
       // the lathe's ZX arcs: I is a radius even in diameter mode (grblHAL halves only the X target)
@@ -185,6 +186,8 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
         w.push(turn);
         pa = to!;
       }
+      // a rotary clamp: released before a turn, on again before the next move that is not one
+      lines.push(...(turn ? sw.release() : sw.clamp()));
     }
     if (move.type !== 'rapid' && move.f !== pf) {
       w.push(`F${num(move.f)}`);

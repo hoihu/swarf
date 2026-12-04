@@ -8,6 +8,7 @@ import { emit, type Emitted } from './emit.ts';
 import type { Diagnostic } from './diagnostic.ts';
 import { lintGcode, type LintOptions } from './lint-gcode.ts';
 import { rotaryOf } from './ops/context.ts';
+import { clampOutput } from './outputs.ts';
 import type { Job, MachineKind } from './schema.ts';
 
 declare const passed: unique symbol;
@@ -33,7 +34,7 @@ export function runnable(job: Job, analysis: Analysis, o: { fromSegment?: number
   const rot = rotaryOf(job);
   const r = job.machine.rotary;
   const rotary = rot && r ? { letter: r.letter, travel: r.travel, clear: rot.clear } : undefined;
-  const lint = { ...(rotary && { rotary }), auxOutputs: job.machine.controller.auxOutputs };
+  const lint = { ...(rotary && { rotary }), auxOutputs: job.machine.controller.auxOutputs, clamp: clampOutput(job) };
   if (seg <= 0) return judge(errorsOf(analysis.diagnostics), emit(job, analysis.program, { aligned: analysis.aligned }), job.machine.kind, lint);
   const rest = resumeFrom(job, analysis.program, seg, analysis.part);
   // what the generator and the alignment say about operations still to run, and the simulation of the rest

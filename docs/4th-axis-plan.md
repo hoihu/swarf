@@ -453,7 +453,9 @@ output. With `holding: 'clamp'` the output mapping (docs/design/output-mapping.m
 function `rotary_clamp` wired to an output; every index is then written as release (the
 output's off code), `G4` for its wait, `G0 A…`, clamp (its on code), `G4`. It depends on the
 output-mapping PRs M8a–c. A clamp that is on during a wrapped move is a check error. Default:
-no clamp, no codes.
+no clamp, no codes. (In since A14: each switch of the clamp also has a `G4 P0` before it, as
+M64/M65 act at once; the clamp is released at every tool change and at the end with the other
+outputs; it must be an aux output switched at once, M64/M65, and no other function's.)
 
 **Homing.** swarf never homes A and never requires it homed. The **Home** button sends `$H` as
 today; whether that includes A is the controller's configuration.
@@ -625,7 +627,7 @@ the rotary and each operation's angle, the MCP server instructions.
 Files: `agent/src/prompt.ts`, `tools.ts`, `mcp.ts`, `test/tool-schemas.json`.
 Tests: `agent.test.ts` (schemas, the state text); the offline demo gets one rotary request.
 
-**A14. A clamp on the rotary (S; after M8a–c of the output mapping).**
+**A14. A clamp on the rotary (S; after M8a–c of the output mapping).** Done.
 Goal: section 5, "Clamp or brake".
 Files: `schema.ts` (`holding`, the function), `emit.ts`, `lint-gcode.ts`, `check.ts`.
 Tests: with a clamp every index is release, wait, turn, clamp, wait; without one the text is
