@@ -107,7 +107,12 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   error with `controller.unmapped: 'error'`), one on M7 where the controller has none
   (`OUTPUT_NO_M7`), one on an aux output beyond the controller's count when that is known
   (`OUTPUT_AUX_RANGE`), both errors, and one whose output also drives another function
-  (`OUTPUT_SHARED`, a warning).
+  (`OUTPUT_SHARED`, a warning). A rotary job whose rotary has `holding: 'clamp'`: the function
+  `rotary_clamp` with no output (`ROTARY_CLAMP_UNWIRED`), on M7/M8 or a synchronised aux
+  (`ROTARY_CLAMP_OUTPUT`), on an output another function has (`ROTARY_CLAMP_SHARED`), beyond the
+  aux count (`OUTPUT_AUX_RANGE`), asked for by a tool or operation (`ROTARY_CLAMP_WANTED`, on any
+  machine), and a move that turns A while cutting (`ROTARY_CLAMP_WRAPPED`; none is generated yet,
+  tested on a hand-built Program): all errors.
 - **Outputs in the G-code** (`outputs.ts` `switcher`, used by `emit()`): a segment wants
   `op.functions ?? tool.functions ?? []`, mapped through `machine.functions`. At its start, after
   the spindle and its dwell (or a `G4 P0` when none came just before), what is no longer wanted
@@ -117,6 +122,15 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   (so they follow the moves before them), `M9` and `M65 P n`; at the end for every output the
   program used. Nothing is left to M30 or a reset. Only these words come from structured fields;
   a function's name appears in comments only, without brackets or line breaks.
+  The rotary's clamp (`holding: 'clamp'`, `rotary_clamp` on aux P n): before a turn of A
+  (the backlash take-up's two turns are one index) `G4 P0`, `M65 P n`, `G4 P<wait>`; before the
+  next line that moves something else `G4 P0`, `M64 P n`, `G4 P<wait>` (the `G4 P0` because
+  M64/M65 act at once: the clamp must not let go while the tool is still coming up, nor close
+  while A still turns). It is released with every other output before a tool change (the
+  operator may jog A at the M0, and A is said again after it, so it is released and clamped
+  there anew) and at the end. The lint, given the clamp's output, refuses a turn with it on
+  (`A_CLAMPED`), a cut with it off (`A_UNCLAMPED`), and switching it other than by M64/M65 after
+  a `G4` (`CLAMP_NOT_IN_STEP`). Held by the motor (the default): no clamp, no lines.
   Errors block the agent from finishing (fix budget 4), the G-code download (Job panel and
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and

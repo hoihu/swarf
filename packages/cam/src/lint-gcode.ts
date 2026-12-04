@@ -9,7 +9,9 @@
  * Given a rotary (indexed work), its letter is read too: alone on a G0, at the clear height, within
  * the travel, and said before the first cut and again after every M0. Without it, A stays outside.
  * Outputs: M7/M8/M9, and M62–M65 alone on their line with one whole-number P (below `auxOutputs`
- * when that is known); all of them off again at the end.
+ * when that is known); all of them off again at the end. Given the rotary's clamp (its aux output):
+ * A turns only with it off, every cut with it on, and it is switched only after a G4 (M64/M65
+ * act at once: the G4 waits for the moves before them).
  */
 import type { Diagnostic } from './diagnostic.ts';
 import type { MachineKind, Rotary } from './schema.ts';
@@ -21,6 +23,8 @@ export interface LintOptions {
   rotary?: LintRotary;
   /** The controller's aux outputs (M62–M65 P 0…n-1); absent: unknown, any whole P. */
   auxOutputs?: number;
+  /** The aux output (P) that clamps the rotary (on: clamped); absent: no clamp. */
+  clamp?: number;
 }
 
 type LintError = Diagnostic & { severity: 'error'; line: number };
@@ -83,6 +87,7 @@ export function lintGcode(text: string, kind: MachineKind, opt: LintOptions = {}
   let aSaid = false; // the rotary's angle said since the start or the last M0
   let coolant = false; // M7 or M8 on, not yet M9
   const aux = new Set<number>(); // aux outputs on
+  let dwelt = false; // a G4 since the last move
 
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -118,8 +123,11 @@ export function lintGcode(text: string, kind: MachineKind, opt: LintOptions = {}
       const p = val.P!;
       if (am.length > 1 || ps !== 1 || g.includes('4') || !Number.isInteger(p) || p < 0) err(ln, 'AUX_P', `M${am[0]} wants one whole-number P (the output), alone on its line`);
       else if (opt.auxOutputs !== undefined && p >= opt.auxOutputs) err(ln, 'AUX_RANGE', `M${am[0]} P${p}: the controller has ${opt.auxOutputs} aux outputs (P0 to P${opt.auxOutputs - 1})`);
-      else if (am[0] === '62' || am[0] === '64') aux.add(p);
-      else aux.delete(p);
+      else {
+        if (p === opt.clamp && (!dwelt || !['64', '65'].includes(am[0]!))) err(ln, 'CLAMP_NOT_IN_STEP', `M${am[0]} P${p} switches the rotary clamp: M64/M65, after a G4 that waits for the moves before it`);
+        if (am[0] === '62' || am[0] === '64') aux.add(p);
+        else aux.delete(p);
+      }
     }
     if (m.includes('7') || m.includes('8')) coolant = true;
     if (m.includes('9')) coolant = false;
@@ -132,6 +140,11 @@ export function lintGcode(text: string, kind: MachineKind, opt: LintOptions = {}
     if (mg !== undefined) motion = mg;
     const turns = rot !== undefined && rot.letter in val;
     const moves = mg !== undefined || 'X' in val || 'Y' in val || 'Z' in val || turns;
+    if (g.includes('4')) dwelt = true;
+    else if (moves) dwelt = false;
+    const clamped = opt.clamp !== undefined && aux.has(opt.clamp);
+    if (turns && clamped) err(ln, 'A_CLAMPED', `${rot.letter} turns with the rotary clamp on (M64 P${opt.clamp}): release it first (M65 P${opt.clamp})`);
+    if (opt.clamp !== undefined && moves && motion !== '0' && !clamped) err(ln, 'A_UNCLAMPED', `G${motion} cuts with the rotary clamp released (no M64 P${opt.clamp} since the last turn)`);
 
     if (ended && moves) err(ln, 'MOTION_AFTER_END', `motion after the program end on line ${ended}`);
     if (moves && !modesChecked) {
