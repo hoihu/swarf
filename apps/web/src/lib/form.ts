@@ -3,12 +3,12 @@
  * of fields. Labels and units live here; validation stays with zod.
  */
 import { z } from 'zod';
-import { Machine, Operation, Tool, type Job, type MachineKind, type OpType, type Stock } from '@swarf/cam';
+import { Machine, Operation, Tool, toolOf, type Job, type MachineKind, type OpType, type Stock } from '@swarf/cam';
 
 export interface Field {
   key: string;
   label: string;
-  kind: 'number' | 'integer' | 'text' | 'select' | 'checkbox' | 'rows' | 'tool' | 'shape';
+  kind: 'number' | 'integer' | 'text' | 'select' | 'checkbox' | 'rows' | 'tool' | 'shape' | 'choice';
   /** rows: the number columns of each row, and which must be filled. */
   columns?: { key: string; label: string; required: boolean }[];
   required: boolean;
@@ -16,6 +16,9 @@ export interface Field {
   unit?: string;
   help?: string;
   default?: unknown;
+  /** choice: the entries (a label and the value it writes; undefined removes the key) and which is the value now. */
+  choices?: { label: string; value: unknown }[];
+  chosen?: number;
 }
 
 type Json = Record<string, unknown>;
@@ -138,14 +141,17 @@ function fields(schema: Json, skip: string[]): Field[] {
 const opSchema = z.toJSONSchema(Operation, { io: 'input', unrepresentable: 'any' }) as Json;
 const variants = ((opSchema.oneOf ?? opSchema.anyOf) as Json[]) ?? [];
 
-export function opFields(type: OpType): Field[] {
+/** An operation's fields; its outputs offered with "as the tool" first. */
+export function opFields(type: OpType, job: Job, value: Record<string, unknown>): Field[] {
   const v = variants.find((x) => ((x.properties as Record<string, Json>).type as Json).const === type);
-  return v ? fields(v, ['type', 'id', 'circles', 'pattern', 'a', 'around']) : []; // circles, pattern, angles: set by the assistant, kept as they are
+  const tool = toolOf(job, value.tool as number);
+  // circles, pattern, angles: set by the assistant, kept as they are
+  return v ? [...fields(v, ['type', 'id', 'circles', 'pattern', 'a', 'around', 'functions']), outputsField(job.machine, value.functions as string[] | undefined, tool ?? {})] : [];
 }
 
 const HOLDER_HELP = 'Optional: the collet nut or chuck, its length from the end of the flutes up to the spindle nose. Checked against clamps and the material.';
 const toolFields: Field[] = [
-  ...fields(z.toJSONSchema(Tool, { io: 'input', unrepresentable: 'any' }) as Json, ['offset', 'holder']),
+  ...fields(z.toJSONSchema(Tool, { io: 'input', unrepresentable: 'any' }) as Json, ['offset', 'holder', 'functions']),
   { key: 'holderDiameter', label: 'Holder Ø', unit: 'mm', kind: 'number', required: false, help: HOLDER_HELP },
   { key: 'holderLength', label: 'Holder length', unit: 'mm', kind: 'number', required: false },
 ];
@@ -173,10 +179,116 @@ const NOT_FOR: Record<string, string[]> = {
   threadmill: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting', 'angle', 'tipDiameter'],
 };
 
-/** The fields for one tool: those its type uses, and any it has a value for anyway. */
-export function toolFieldsFor(tool: Record<string, unknown>): Field[] {
+/** The fields for one tool: those its type uses, and any it has a value for anyway; its outputs from the machine's functions. */
+export function toolFieldsFor(tool: Record<string, unknown>, machine: Machine): Field[] {
   const skip = NOT_FOR[tool.type as string] ?? [];
-  return toolFields.filter((f) => !skip.includes(f.key) || tool[f.key] !== undefined);
+  return [...toolFields.filter((f) => !skip.includes(f.key) || tool[f.key] !== undefined), outputsField(machine, tool.functions as string[] | undefined)];
+}
+
+// ---- outputs (docs/design/output-mapping.md): tools and operations name functions, only the machine wires them
+
+type Fn = Machine['functions'][number];
+type Out = NonNullable<Fn['output']>;
+/** Switched by the emitter's indexes only: never on a tool or an operation. */
+const CLAMP = 'rotary_clamp';
+const BUILT_IN = ['flood', 'mist', 'air', 'vacuum', 'laser', CLAMP];
+/** The combinations the design names, offered when the machine has both. */
+const PAIRS = [['flood', 'air'], ['air', 'vacuum']];
+const setKey = (ids?: readonly string[]) => (ids === undefined ? '' : [...ids].sort().join('+') || '-');
+
+/** Function ids as the user reads them ("Flood + Air blast (not wired)"); none is `none`. */
+function namesOf(m: Machine, ids: readonly string[], none = 'Off'): string {
+  if (!ids.length) return none;
+  return ids.map((id) => {
+    const f = m.functions.find((x) => x.id === id);
+    return f ? `${f.name}${f.output ? '' : ' (not wired)'}` : `${id} (not on this machine)`;
+  }).join(' + ');
+}
+
+/** The Outputs dropdown: for an operation (`tool` given) "as the tool" first; then Off, each function, the pairs; the value now if none of those. */
+function outputsField(m: Machine, now: string[] | undefined, tool?: { functions?: string[] }): Field {
+  const ids = m.functions.map((f) => f.id).filter((id) => id !== CLAMP);
+  const sets = [[], ...ids.map((id) => [id]), ...PAIRS.filter((p) => p.every((id) => ids.includes(id)))];
+  // on a tool, absent and [] are both dry
+  const value = (s: string[]) => (tool || s.length ? s : undefined);
+  const choices = [
+    ...(tool ? [{ label: `as the tool: ${namesOf(m, tool.functions ?? [])}`, value: undefined }] : []),
+    ...sets.map((s) => ({ label: namesOf(m, s), value: value(s) })),
+  ];
+  const cur = now && value(now);
+  let chosen = choices.findIndex((c) => setKey(c.value as string[] | undefined) === setKey(cur));
+  if (chosen < 0) chosen = choices.push({ label: `${namesOf(m, now!).replace(/ \(not on this machine\)/g, '')} (as set)`, value: now }) - 1;
+  return { key: 'functions', label: 'Outputs', kind: 'choice', required: !tool, choices, chosen, help: tool ? undefined : 'What the machine switches on for this tool (Setup → Machine settings → Outputs wires them).' };
+}
+
+/** What an operation's own outputs say on its line in the list, when they differ from its tool's ("dry", "Mist"); otherwise ''. */
+export function opOutputsNote(job: Job, op: Operation): string {
+  const tool = toolOf(job, op.tool)?.functions ?? [];
+  return op.functions && setKey(op.functions) !== setKey(tool) ? namesOf(job.machine, op.functions, 'dry') : '';
+}
+
+const said = (o: Out) => (o.kind === 'aux' ? `aux P${o.p}${o.sync ? ' sync' : ''}` : o.kind.toUpperCase());
+export const outputKey = (o?: Out) => (!o ? '' : o.kind === 'aux' ? `aux:${o.p}${o.sync ? ':sync' : ''}` : o.kind);
+function outFrom(key: string): Out | undefined {
+  if (key === '') return undefined;
+  if (key === 'm8' || key === 'm7') return { kind: key };
+  const a = /^aux:(\d+)(:sync)?$/.exec(key);
+  if (!a) throw new Error(`not an output: ${key}`);
+  return { kind: 'aux', p: Number(a[1]), sync: !!a[2] };
+}
+
+/** The outputs a function can be wired to: not wired, M8, M7, each aux (eight when the count is unknown), at once or synchronised; and the one it has. */
+export function outputChoices(m: Machine, now?: Out): { key: string; label: string }[] {
+  const aux = Array.from({ length: m.controller.auxOutputs ?? 8 }, (_, p) => [{ kind: 'aux', p, sync: false }, { kind: 'aux', p, sync: true }] as Out[]).flat();
+  const all: (Out | undefined)[] = [undefined, { kind: 'm8' }, { kind: 'm7' }, ...aux];
+  if (now && !all.some((o) => outputKey(o) === outputKey(now))) all.push(now);
+  return all.map((o) => ({ key: outputKey(o), label: !o ? 'not wired' : o.kind === 'aux' ? `aux P${o.p}${o.sync ? ' synchronised' : ''}` : `${said(o)}${o.kind === 'm7' && !m.controller.m7 ? ' (not available)' : ''}` }));
+}
+
+/** The machine's functions as Outputs lists them; on a mill whose rotary is held by a clamp, the clamp too (not wired until it is). */
+export function outputRows(m: Machine): Fn[] {
+  const clamp = m.kind === 'mill' && m.rotary?.holding === 'clamp' && !m.functions.some((f) => f.id === CLAMP);
+  return clamp ? [...m.functions, { id: CLAMP, name: 'Rotary clamp', wait: 0.5 }] : m.functions;
+}
+
+/** One line for the closed section: what is wired where, and a warning when two functions share an output. */
+export function outputsSummary(m: Machine): { text: string; warning: string } {
+  const wired = m.functions.filter((f) => f.output);
+  const text = wired.map((f) => `${f.name} ${said(f.output!)}`).join(' · ') || 'nothing wired';
+  const same = (a: Out, b: Out) => a.kind === b.kind && (a.kind !== 'aux' || a.p === (b as typeof a).p);
+  for (const [i, a] of wired.entries()) {
+    const b = wired.slice(i + 1).find((x) => same(a.output!, x.output!));
+    if (b) return { text, warning: `${a.name} and ${b.name} share ${said(a.output!).replace(' sync', '')}` };
+  }
+  return { text, warning: '' };
+}
+
+/** A function rewired (an `outputChoices` key), renamed or given a wait; parsed as the machine. */
+export function editFunction(m: Machine, id: string, patch: { output?: string; name?: string; wait?: number }) {
+  const functions = outputRows(m).filter((f) => f.id !== CLAMP || f.id === id || m.functions.includes(f)).map((f) => {
+    if (f.id !== id) return f;
+    const { output, ...rest } = { ...f, ...patch, output: 'output' in patch ? outFrom(patch.output!) : f.output };
+    return output ? { ...rest, output } : rest;
+  });
+  return Machine.safeParse({ ...m, functions });
+}
+
+/** A function of the user's, its id made from the name (`through_spindle`), not wired. */
+export function addFunction(m: Machine, name: string) {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 21) || 'function';
+  let id = base;
+  for (let n = 2; m.functions.some((f) => f.id === id); n++) id = `${base}_${n}`;
+  return Machine.safeParse({ ...m, functions: [...m.functions, { id, name: name.trim(), wait: 0 }] });
+}
+
+/** Without a function of the user's; the built-ins stay. */
+export const removeFunction = (m: Machine, id: string): Machine => (BUILT_IN.includes(id) ? m : { ...m, functions: m.functions.filter((f) => f.id !== id) });
+
+/** The controller fields ("M7 available", "Aux outputs", "Unwired function used"); auxOutputs undefined is unknown. */
+export function editController(m: Machine, patch: Partial<Machine['controller']>) {
+  const c: Record<string, unknown> = { ...m.controller, ...patch };
+  if (c.auxOutputs === undefined) delete c.auxOutputs;
+  return Machine.safeParse({ ...m, controller: c });
 }
 
 const AXES = [['min', 'x'], ['max', 'x'], ['min', 'y'], ['max', 'y'], ['min', 'z'], ['max', 'z']] as const;
@@ -236,7 +348,7 @@ export function machineFields(kind: MachineKind, value?: Record<string, unknown>
   }));
   const rotary: Field[] = kind === 'mill' ? [{ key: 'rotary', label: 'Rotary (4th axis)', kind: 'checkbox', required: true, help: ROTARY_HELP }, ...(value?.rotary ? rotaryFields : [])] : [];
   const nose: Field[] = kind === 'mill' ? [{ key: 'spindleNose', label: 'Spindle nose Ø', unit: 'mm', kind: 'number', required: false, help: 'Optional: checked above each tool (or its holder) against clamps and the material.' }] : [];
-  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...nose, ...travel, ...rotary];
+  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', 'functions', 'controller', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...nose, ...travel, ...rotary];
 }
 
 /** The machine as the form shows it. */
@@ -256,7 +368,8 @@ export function machineValue(m: Machine): Record<string, unknown> {
 
 /** The form's value back as a machine (to parse); lathe X back to a radius, lathe Y kept. */
 export function machineFrom(value: Record<string, unknown>, was: Machine): Record<string, unknown> {
-  const rest: Record<string, unknown> = { ...value, kind: was.kind, spindleNose: value.spindleNose === undefined ? undefined : { diameter: value.spindleNose } };
+  // outputs are edited in their own section (OutputsSettings): always the machine's as it is now
+  const rest: Record<string, unknown> = { ...value, kind: was.kind, functions: was.functions, controller: was.controller, spindleNose: value.spindleNose === undefined ? undefined : { diameter: value.spindleNose } };
   const envelope = { min: { ...was.envelope.min }, max: { ...was.envelope.max } } as Record<string, Record<string, unknown>>;
   for (const [end, a] of AXES) {
     const k = travelKey(end, a);

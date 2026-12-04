@@ -77,14 +77,14 @@ describe('the rotary in Machine settings', () => {
 describe('the holder and the spindle nose in the forms', () => {
   it('a holder typed in the tool form comes back as the tool\'s holder; a half one is refused on its field', () => {
     const t = EXAMPLES.mill().tools[0]!;
-    expect(toolFieldsFor(toolValue(t)).map((f) => f.key)).toEqual(expect.arrayContaining(['holderDiameter', 'holderLength']));
+    expect(toolFieldsFor(toolValue(t), EXAMPLES.mill().machine).map((f) => f.key)).toEqual(expect.arrayContaining(['holderDiameter', 'holderLength']));
     expect(Tool.parse(toolFrom({ ...toolValue(t), holderDiameter: 20, holderLength: 30 })).holder).toEqual({ diameter: 20, length: 30 });
     expect(toolValue({ ...t, holder: { diameter: 20, length: 30 } })).toMatchObject({ holderDiameter: 20, holderLength: 30 });
     expect(Tool.parse(toolFrom(toolValue(t))).holder).toBeUndefined();
     const half = Tool.safeParse(toolFrom({ ...toolValue(t), holderDiameter: 20 }));
     expect(half.success || Object.keys(issuesByField(half.error))).toEqual(['holderLength']);
     // a lathe tool has none
-    expect(toolFieldsFor(toolValue(EXAMPLES.lathe().tools[0]!)).map((f) => f.key)).not.toContain('holderDiameter');
+    expect(toolFieldsFor(toolValue(EXAMPLES.lathe().tools[0]!), EXAMPLES.lathe().machine).map((f) => f.key)).not.toContain('holderDiameter');
   });
 
   it('the spindle nose in the mill\'s settings, empty is none', () => {

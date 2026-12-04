@@ -5,6 +5,7 @@
  */
 import { alignmentLines } from './align.ts';
 import { fixed } from './emit.ts';
+import { withIds } from './generate.ts';
 import { TURNS } from './setups.ts';
 import type { Analysis } from './check.ts';
 import { MATERIALS } from './materials.ts';
@@ -25,6 +26,8 @@ interface SheetTool {
   /** Operations it does (their numbers). */
   ops: number[];
   seconds: number;
+  /** Its functions and their outputs ("Flood M8"); '' when dry. */
+  outputs: string;
 }
 
 interface SheetOp {
@@ -37,6 +40,8 @@ interface SheetOp {
   /** Where it goes deepest, as text. */
   deepest: string;
   seconds: number;
+  /** Its functions (its own, else its tool's) and their outputs; '' when dry. */
+  outputs: string;
 }
 
 export interface Sheet {
@@ -114,6 +119,14 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
   for (const g of segs) if (g.box) [g.box.min, g.box.max].forEach(grow);
   if (p.segments.length) grow(p.home);
 
+  // functions and outputs, as the reader of the G-code finds them (docs/design/output-mapping.md)
+  const outputs = (ids: string[] = []) =>
+    ids.map((id) => {
+      const f = job.machine.functions.find((x) => x.id === id);
+      const o = f?.output;
+      return !f ? `${id} (not on this machine)` : `${f.name} ${!o ? '(not wired)' : o.kind === 'aux' ? `aux P${o.p}${o.sync ? ' sync' : ''}` : o.kind.toUpperCase()}`;
+    }).join(' + ');
+
   // operations (an operation may be more than one segment)
   const ops: SheetOp[] = [];
   const opN = new Map<string, number>();
@@ -121,7 +134,8 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
   p.segments.forEach((s, i) => {
     const g = segs[i]!;
     let op = ops.find((o) => o.n === (opN.get(s.opId) ?? -1) && o.tool === s.tool);
-    if (!op) ops.push((op = { n: opN.get(s.opId) ?? ops.length + 1, label: s.label, tool: s.tool, rpm: s.rpm, feed: 0, deepest: '', seconds: 0 }));
+    const fns = withIds(job.operations).find((o) => o.id === s.opId)?.functions ?? toolOf(job, s.tool)?.functions;
+    if (!op) ops.push((op = { n: opN.get(s.opId) ?? ops.length + 1, label: s.label, tool: s.tool, rpm: s.rpm, feed: 0, deepest: '', seconds: 0, outputs: outputs(fns) }));
     op.seconds += g.seconds;
     op.feed = Math.max(op.feed, g.feed);
     op.rpm = Math.max(op.rpm, s.rpm);
@@ -148,7 +162,7 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     last = s.tool;
     const t = toolOf(job, s.tool);
     let e = tools.find((x) => x.id === s.tool);
-    if (!e) tools.push((e = { id: s.tool, name: t?.name ?? 'missing', what: t ? toolSummary(t) : '', reach: '', offset: '', ops: [], seconds: 0 }));
+    if (!e) tools.push((e = { id: s.tool, name: t?.name ?? 'missing', what: t ? toolSummary(t) : '', reach: '', offset: '', ops: [], seconds: 0, outputs: outputs(t?.functions) }));
     const n = opN.get(s.opId);
     if (n && !e.ops.includes(n)) e.ops.push(n);
     e.seconds += segs[i]!.seconds;

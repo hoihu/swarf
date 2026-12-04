@@ -122,6 +122,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   (so they follow the moves before them), `M9` and `M65 P n`; at the end for every output the
   program used. Nothing is left to M30 or a reset. Only these words come from structured fields;
   a function's name appears in comments only, without brackets or line breaks.
+  In the app (`apps/web/src/lib/form.ts`, `OutputsSettings.svelte`) tools and operations choose
+  from the machine's functions in a dropdown (never `rotary_clamp`); Setup → Machine settings →
+  Outputs wires them from a fixed list of outputs, and every edit is parsed as `Machine`.
   The rotary's clamp (`holding: 'clamp'`, `rotary_clamp` on aux P n): before a turn of A
   (the backlash take-up's two turns are one index) `G4 P0`, `M65 P n`, `G4 P<wait>`; before the
   next line that moves something else `G4 P0`, `M64 P n`, `G4 P<wait>` (the `G4 P0` because

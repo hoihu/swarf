@@ -71,6 +71,10 @@
         {#each tools as t (t.id)}<option value={t.id}>T{t.id} · {t.name}</option>{/each}
         {#if !tools.some((t) => t.id === value[f.key])}<option value={value[f.key] as number}>T{value[f.key]} (does not fit)</option>{/if}
       </select>
+    {:else if f.kind === 'choice'}
+      <select id="f-{f.key}" value={String(f.chosen ?? 0)} onchange={(e) => set(f.key, f.choices?.[Number((e.currentTarget as HTMLSelectElement).value)]?.value)}>
+        {#each f.choices ?? [] as c, i (i)}<option value={String(i)}>{c.label}</option>{/each}
+      </select>
     {:else if f.kind === 'select'}
       <select id="f-{f.key}" value={(value[f.key] as string) ?? f.default ?? ''} onchange={(e) => set(f.key, (e.currentTarget as HTMLSelectElement).value)}>
         {#if !f.required && f.default === undefined}<option value="">{placeholders[f.key] ? `${placeholders[f.key]} (auto)` : '–'}</option>{/if}

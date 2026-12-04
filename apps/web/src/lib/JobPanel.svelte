@@ -2,7 +2,8 @@
   import { Job, MATERIALS, Machine, OP_TOOLS, cuttingData, defaultToolMaterial, type MaterialId, Operation, Tool, bbox, circleGroups, importDrawing, opLabel, withIds, type OpType, type Stock } from '@swarf/cam';
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
-  import { issuesByField, machineFields, machineFrom, machineValue, opFields, stockKinds, switchStock, toolFieldsFor, toolFrom, toolValue } from './form.ts';
+  import OutputsSettings from './OutputsSettings.svelte';
+  import { issuesByField, machineFields, machineFrom, machineValue, opFields, opOutputsNote, stockKinds, switchStock, toolFieldsFor, toolFrom, toolValue } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
@@ -249,7 +250,7 @@
               <span class="n">{i + 1}</span>
               <span class="what">
                 <span class="label">{opLabel(op)}</span>
-                <span class="sub">T{op.tool} · {toolName(op.tool)}</span>
+                <span class="sub">T{op.tool} · {toolName(op.tool)}{opOutputsNote(job, op) ? ` · ${opOutputsNote(job, op)}` : ''}</span>
               </span>
               {#if hasErrors(ds)}<span class="badge err">error</span>
               {:else if ds.length}<span class="badge warn">note</span>{/if}
@@ -258,7 +259,7 @@
               <div class="detail">
                 {#each ds as d, k (k)}<p class="diag {d.severity}">{d.message}</p>{/each}
                 <SchemaForm
-                  fields={opFields(op.type)}
+                  fields={opFields(op.type, job, draft?.id === op.id ? draft.value : (op as Record<string, unknown>))}
                   value={draft?.id === op.id ? draft.value : (op as Record<string, unknown>)}
                   errors={draft?.id === op.id ? draft.errors : {}}
                   tools={toolsFor(op.type)}
@@ -362,6 +363,7 @@
         <summary>Machine settings</summary>
         <SchemaForm fields={machineFields(job.machine.kind, machineDraft?.value ?? machineValue(job.machine))} value={machineDraft?.value ?? machineValue(job.machine)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
       </details>
+      <OutputsSettings />
     {:else if tab === 'tools'}
       <ol class="ops">
         {#each job.tools as t (t.id)}
@@ -376,7 +378,7 @@
             {#if toolOpen === t.id}
               <div class="detail">
                 <SchemaForm
-                  fields={toolFieldsFor(toolDraft?.id === t.id ? toolDraft.value : toolValue(t))}
+                  fields={toolFieldsFor(toolDraft?.id === t.id ? toolDraft.value : toolValue(t), job.machine)}
                   value={toolDraft?.id === t.id ? toolDraft.value : toolValue(t)}
                   errors={toolDraft?.id === t.id ? toolDraft.errors : {}}
                   placeholders={toolPlaceholders(t)}
