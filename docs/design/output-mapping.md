@@ -1,6 +1,6 @@
 # Coolant and other outputs, per tool (design)
 
-Status: the schema (PR 1, M8a), the simulator (PR 2, M8b) and the emitter and checks (PR 3, M8c) and the UI (PR 4, M8d) are in. Question: how does the user say which machine function (flood,
+Status: the schema (PR 1, M8a), the simulator (PR 2, M8b) and the emitter and checks (PR 3, M8c) and the UI (PR 4, M8d) are in, and the preview, Stop and the laser (PR 5, M8e). Question: how does the user say which machine function (flood,
 mist, air blast, dust shoe / vacuum, line laser, or one they define) a tool or operation uses,
 and which controller output drives it on this machine, without ever typing G-code?
 
@@ -16,11 +16,15 @@ particular machine, wiring or controller build; see [Decisions](#decisions-2026-
   status) and clears them on reset. Since M8b it also knows M64/M65 P n (at once) and M62/M63 P n
   (with the next move) on `aux`, refuses a P beyond `auxOutputs` (default 4) and M7 with `m7: false`,
   and clears aux on reset unless `resetClearsAux: false`.
-- The preview's coolant is a look setting (`workshop/look.svelte.ts`, saved in localStorage): with
-  it on, every cut gets a hose and a stream, whatever the program says.
-- The line laser is hard-wired to M8/M9 (`camera/laserscan.svelte.ts`, README "Line laser"). If a
-  program wrote M8 for flood there, it would light the laser, and a pump on M8 would run during a
-  scan. This is why no function may be hard-wired to an M-code, the laser included.
+- The preview's coolant is a look setting (`workshop/look.svelte.ts`, saved in localStorage). Before
+  M8e every cut got a stream with it on; since M8e (`coolantOn` in `outputs.ts`) the stream runs only
+  in segments whose functions switch a wired flood or mist on (air: no puff yet).
+- Before M8e the line laser was hard-wired to M8/M9 (`camera/laserscan.svelte.ts`, README "Line
+  laser"): a program's M8 for flood would light it, and a pump on M8 would run during a scan. This
+  is why no function may be hard-wired to an M-code, the laser included. Since M8e it switches its
+  own function's output (`apps/web/src/lib/switches.ts`; an aux output always at once, M64/M65) and
+  asks for one when unwired; Stop sends `M9` and `M65 P n` for every mapped aux output after the
+  reset (`Streamer.stop(after)`), not yet through ncSender.
 
 ## How others do it
 

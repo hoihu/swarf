@@ -243,7 +243,7 @@
           {/if}
 
           <h4>4 · Line laser</h4>
-          <p class="small">A line laser on the spindle head, switched by the flood coolant output (M8/M9), slanting down onto the work. The camera sees where its line falls; that gives heights (about 0.05–0.1 mm) and, swept across the work, a height map of the setup: how flat the top is, and the clamps beside the block with their height.</p>
+          <p class="small">A line laser on the spindle head, switched by the output its function is wired to (Setup → Machine settings → Outputs), slanting down onto the work. The camera sees where its line falls; that gives heights (about 0.05–0.1 mm) and, swept across the work, a height map of the setup: how flat the top is, and the clamps beside the block with their height.</p>
           {#if camera.calib.laser}
             <p class="small">Laser calibrated from {camera.calib.laser.points} points (scatter {camera.calib.laser.rms.toFixed(3)} mm).</p>
           {/if}

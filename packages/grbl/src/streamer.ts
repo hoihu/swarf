@@ -124,6 +124,8 @@ export class Streamer {
   #lastStatus = Date.now();
   /** A stop under way: motion is being held; the reset follows when it stands (or after a moment). */
   #stopping: ReturnType<typeof setTimeout> | null = null;
+  /** Lines to send once the controller has restarted after a stop. */
+  #afterReset: string[] = [];
   /**
    * Idle status reports in a row since the last line was acknowledged. An `ok` only says a line was
    * taken in, not that its move is over; two idle reports after it say the machine is at rest.
@@ -253,10 +255,12 @@ export class Streamer {
    * Stop: nothing more is sent, motion is held (it decelerates, so the position stays true), and
    * once it stands the controller is reset, which drops what it had buffered and stops the spindle.
    * If it does not come to a stand within a moment (a move that cannot be held), the reset comes
-   * anyway. Not a substitute for the machine's emergency stop.
+   * anyway. Not a substitute for the machine's emergency stop. `after`: lines sent once the
+   * controller has restarted (before, the reset would drop them), e.g. every output off.
    */
-  async stop(): Promise<void> {
+  async stop(after: string[] = []): Promise<void> {
     const was = this.jobState;
+    this.#afterReset = after;
     this.#queue = [];
     this.#inflight = [];
     this.#used = 0;
@@ -422,6 +426,9 @@ export class Streamer {
           this.#queue = [];
           this.#setJob('stopped', 'The controller reset.');
         }
+        void (async () => {
+          for (const l of this.#afterReset.splice(0)) await this.#sendLine(l, null);
+        })().catch(() => {});
         return;
       case 'other': {
         // $I answers [OPT:flags,planner blocks,rx buffer bytes]

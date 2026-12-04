@@ -9,6 +9,7 @@ export { runnable, type Runnable, type Refused } from './pipeline.ts';
 export { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';
 export { measureLathe, type LatheStep } from './measure.ts';
 export { emit, fixed, roundTo, type Emitted } from './emit.ts';
+export { coolantOn } from './outputs.ts';
 export { MILL, MILL_TOOLS, EXAMPLES, emptyJob, millWithRotary } from './presets.ts';
 export { plannedSeconds } from './planner.ts';
 export { buildProfile, tipPath, zAtRadius } from './ops/profile.ts';

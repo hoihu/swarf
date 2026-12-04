@@ -4,7 +4,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, Library, Machine, MILL, Operation, Tool, analyze, emit, emptyJob, jobFile, millWithRotary, openJobFile, runnable } from '../src/index.ts';
+import { EXAMPLES, Job, Library, Machine, MILL, Operation, Tool, analyze, coolantOn, emit, emptyJob, jobFile, millWithRotary, openJobFile, runnable } from '../src/index.ts';
 import { FunctionId, Output } from '../src/schema.ts';
 
 const partsDir = new URL('parts/', import.meta.url);
@@ -204,5 +204,21 @@ describe('outputs: the emitter and the checks (M8c)', () => {
     expect(codes(job)[0]).toBe('warning OUTPUT_SHARED op1');
     expect(analyze(job).diagnostics.find((d) => d.code === 'OUTPUT_SHARED')!.message).toMatch(/Flood would switch M8, which also drives Line laser/);
     expect(runnable(job, analyze(job)).ok).toBe(true);
+  });
+});
+
+describe('outputs: the preview (M8e)', () => {
+  it('coolant only in the segments that switch flood or mist on: not dry, not air, not unwired flood', () => {
+    const job = lathe(['flood'], (j) => {
+      j.operations[1]!.functions = [];
+      j.operations[2]!.functions = ['mist'];
+      j.tools[1]!.functions = ['air'];
+      j.machine.functions.find((f) => f.id === 'air')!.output = { kind: 'aux', p: 0, sync: false };
+    });
+    const program = analyze(job).program;
+    expect(program.segments.map((s) => coolantOn(job, s))).toEqual([true, false, true, false]);
+    // flood unwired: the program does not switch it, so the preview shows none
+    delete job.machine.functions.find((f) => f.id === 'flood')!.output;
+    expect(coolantOn(job, program.segments[0]!)).toBe(false);
   });
 });

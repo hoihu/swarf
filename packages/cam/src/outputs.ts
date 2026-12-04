@@ -18,6 +18,9 @@ function wanted(job: Job, s: Segment): { id: string; fn?: Fn }[] {
   return ids.map((id) => ({ id, fn: job.machine.functions.find((f) => f.id === id) }));
 }
 
+/** The segment switches flood or mist on (wanted and wired): where the preview shows coolant. */
+export const coolantOn = (job: Job, s: Segment): boolean => wanted(job, s).some(({ id, fn }) => (id === 'flood' || id === 'mist') && !!fn?.output);
+
 /** The function that holds the rotary (`holding: 'clamp'`): on clamps, off releases. Only the emitter's indexes switch it. */
 const CLAMP = 'rotary_clamp';
 

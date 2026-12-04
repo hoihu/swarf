@@ -125,6 +125,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   In the app (`apps/web/src/lib/form.ts`, `OutputsSettings.svelte`) tools and operations choose
   from the machine's functions in a dropdown (never `rotary_clamp`); Setup → Machine settings →
   Outputs wires them from a fixed list of outputs, and every edit is parsed as `Machine`.
+  The preview's coolant stream runs only in segments that switch a wired flood or mist on
+  (`coolantOn`). By hand (`apps/web/src/lib/switches.ts`): Stop sends `M9` and `M65 P n` for every
+  aux output a function is wired to, once the controller has restarted (`Streamer.stop(after)`);
+  the line laser switches its function's own output (aux at once, M64/M65; M8 or M7, off M9) and,
+  unwired, asks for one and sends nothing.
   The rotary's clamp (`holding: 'clamp'`, `rotary_clamp` on aux P n): before a turn of A
   (the backlash take-up's two turns are one index) `G4 P0`, `M65 P n`, `G4 P<wait>`; before the
   next line that moves something else `G4 P0`, `M64 P n`, `G4 P<wait>` (the `G4 P0` because

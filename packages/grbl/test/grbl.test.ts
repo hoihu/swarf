@@ -514,6 +514,27 @@ describe('aux outputs (simulated controller)', () => {
       await done();
     }
   });
+
+  it('stop sends the lines it is given once the controller has restarted, so a build whose reset keeps aux ends with it off', async () => {
+    const { sim, s, done } = await open({ resetClearsAux: false, speed: 1 });
+    await s.request('M8');
+    await s.request('M64 P1');
+    await s.request('M64 P3');
+    await s.run('G1 X50 F600\nG1 X0\n');
+    await wait(30);
+    await s.stop(['M9', 'M65 P1', 'M65 P3']);
+    // not before the reset (it would drop them): the reset comes once the hold stands
+    await wait(400);
+    expect(sim.flood).toBe(false);
+    expect(sim.aux).toEqual([false, false, false, false]);
+    expect(s.jobState).toBe('stopped');
+    // and only after that stop: a later restart sends nothing
+    await s.request('M64 P1');
+    await sim.write(RT.reset);
+    await wait(30);
+    expect(sim.aux[1]).toBe(true);
+    await done();
+  });
 });
 
 describe('work offsets (simulated controller)', () => {
