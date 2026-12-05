@@ -3,7 +3,7 @@
  * of fields. Labels and units live here; validation stays with zod.
  */
 import { z } from 'zod';
-import { Machine, Operation, Tool, toolOf, type Job, type MachineKind, type OpType, type Stock } from '@swarf/cam';
+import { Machine, Operation, Tool, listTemplates, toolOf, type Job, type MachineKind, type MachineTemplate, type OpType, type Stock } from '@swarf/cam';
 
 export interface Field {
   key: string;
@@ -391,6 +391,17 @@ export function machineFrom(value: Record<string, unknown>, was: Machine): Recor
   const travel = min !== undefined || max !== undefined ? { travel: { min, max } } : {};
   const tailstock = diameter !== undefined || length !== undefined ? { tailstock: { diameter, length } } : {};
   return { ...rest, envelope, rotary: { ...plain, ...travel, ...tailstock } };
+}
+
+/** The machine templates the settings offer: mills only (the lathe has none yet). */
+export const templatesFor = (kind: MachineKind): readonly MachineTemplate[] => (kind === 'mill' ? listTemplates() : []);
+
+/** What changed from one machine to the next, one line per settings field ("Max rpm: 9000 → 6000"). */
+export function machineChanges(was: Machine, now: Machine): string[] {
+  const a = machineValue(was);
+  const b = machineValue(now);
+  const show = (v: unknown) => (v === undefined ? '(none)' : String(v));
+  return machineFields(now.kind, b).filter((f) => a[f.key] !== b[f.key]).map((f) => `${f.label}: ${show(a[f.key])} → ${show(b[f.key])}`);
 }
 
 /** The stock kinds the form offers to choose between: block or round on a mill with a rotary (or with round stock left on it); none to choose otherwise. */

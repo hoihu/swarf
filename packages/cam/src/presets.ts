@@ -1,9 +1,11 @@
 /**
- * Starting points: a small grblHAL lathe and mill with a basic tool table, and an example job
- * for each. The tools carry no cutting data of their own: speeds, feeds and depth of cut come
- * from the job's workpiece material (materials.ts); set a tool's values to override.
+ * Starting points: a small grblHAL lathe and mill (the generic template, templates.ts) with a
+ * basic tool table, and an example job for each. The tools carry no cutting data of their own:
+ * speeds, feeds and depth of cut come from the job's workpiece material (materials.ts); set a
+ * tool's values to override.
  */
 import { Job, Rotary, STARTING_FUNCTIONS, type JobInput, type Machine, type Tool } from './schema.ts';
+import { MILL } from './templates.ts';
 
 const LATHE: Machine = {
   kind: 'lathe',
@@ -18,24 +20,6 @@ const LATHE: Machine = {
   chuckDiameter: 100,
   clearance: 2,
   accel: 200,
-  junctionDeviation: 0.01,
-  arcTolerance: 0.005,
-  functions: STARTING_FUNCTIONS(),
-  controller: { m7: true, unmapped: 'warning' },
-};
-
-export const MILL: Machine = {
-  kind: 'mill',
-  name: 'grblHAL mill',
-  envelope: { min: { x: -30, y: -30, z: -80 }, max: { x: 300, y: 200, z: 60 } },
-  minRpm: 500,
-  maxRpm: 6000,
-  maxFeed: 2000,
-  rapidRate: 3000,
-  xMode: 'diameter',
-  spindleSync: false,
-  clearance: 2,
-  accel: 300,
   junctionDeviation: 0.01,
   arcTolerance: 0.005,
   functions: STARTING_FUNCTIONS(),

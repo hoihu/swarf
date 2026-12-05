@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, Machine, Tool, analyze } from '@swarf/cam';
-import { issuesByField, machineFields, machineFrom, machineValue, toolFieldsFor, toolFrom, toolValue } from '../src/lib/form.ts';
+import { EXAMPLES, Job, Machine, Tool, analyze, applyTemplate } from '@swarf/cam';
+import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, templatesFor, toolFieldsFor, toolFrom, toolValue } from '../src/lib/form.ts';
 
 const outOfRange = (job: Job) => analyze(job).diagnostics.some((d) => d.code === 'OUT_OF_RANGE');
 
@@ -93,5 +93,22 @@ describe('the holder and the spindle nose in the forms', () => {
     expect(machineFields('lathe').map((f) => f.key)).not.toContain('spindleNose');
     expect(edit(job, 'spindleNose', 40).machine.spindleNose).toEqual({ diameter: 40 });
     expect(Machine.parse(machineFrom(machineValue(job.machine), job.machine)).spindleNose).toBeUndefined();
+  });
+});
+
+describe('Machine settings: start from a template', () => {
+  it('lists templates on a mill only', () => {
+    expect(templatesFor('mill').map((t) => t.id)).toContain('generic-mill');
+    expect(templatesFor('lathe')).toEqual([]);
+  });
+
+  it('says what applying it changed, in the form\'s words, and nothing when it changed nothing', () => {
+    const job = EXAMPLES.mill();
+    expect(machineChanges(job.machine, applyTemplate(job, 'generic-mill').machine)).toEqual([]);
+    const mine = edit(edit(job, 'maxRpm', 9000), 'maxX', 250);
+    expect(machineChanges(mine.machine, applyTemplate(mine, 'generic-mill').machine)).toEqual([
+      'Spindle max: 9000 → 6000',
+      'Travel X max: 250 → 300',
+    ]);
   });
 });
