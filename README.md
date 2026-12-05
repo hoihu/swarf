@@ -91,7 +91,7 @@ time, from 50× down to real time and a quarter of it): **chips** fly off the cu
 a spray of brass needles, long white strings of plastic), tumble, land on the work and the table
 and fade after a while; **fresh cuts glow** orange where the cutter has just been and fade in
 two and a half seconds, so one sees where and how it cuts (Look → Fresh cuts glow); with **coolant** on, a hose looks at the cutter and the stream splashes
-off it; **sound** (off unless switched on) hums with the spindle and hisses with the cut. The
+off it wherever the program has flood or mist on (a tool's or operation's `functions`, wired on the machine; dry operations stay dry), or the connected machine reports it; **sound** (off unless switched on) hums with the spindle and hisses with the cut. The
 same happens while a connected machine runs. Then the preview follows the machine, not Play: the
 cutter is the one the machine has in, it glides from one status report to the next (a fifth of a
 second behind), and the playing speed is shut (on the simulator, it has its own speed).
@@ -164,7 +164,10 @@ authentication: anyone on the network can start or stop a job through it.
   will run can hold the start up.
 - **Stop** sends nothing more, holds motion (so the position stays true), and resets the
   controller once it stands (or after 1.5 s if it will not): what it had buffered is dropped and
-  the spindle stops. It is not an emergency stop.
+  the spindle stops. After the reset it sends `M9` and `M65 P n` for every aux output the machine
+  wires a function to (the rotary clamp's too, released as at the end of a program; nothing for
+  unwired functions), whatever the controller's reset does with them. Not yet through ncSender,
+  whose own stop resets. It is not an emergency stop.
 - **An error from the controller** (a line it refuses) holds and resets at once: it would
   otherwise skip that line and run on with the next ones from the wrong place.
 - **A controller that stops answering** (cable, power, network) is noticed within two seconds,
@@ -316,7 +319,9 @@ loaded only here):
    and whether it sits square, with **Use this size** for the job's stock. It needs Z zero on the
    block's top and reads to about 0.1–0.3 mm. On the simulated camera: within 0.1 mm of the truth.
 
-4. **Line laser** (mill): a line laser on the spindle head, switched by the flood output (M8/M9),
+4. **Line laser** (mill): a line laser on the spindle head, switched by the output its function
+   `laser` is wired to in Machine settings → Outputs (an aux output: `M64 P n`/`M65 P n`; or M8 or M7,
+   off with M9; a new machine has it unwired, and then the laser asks for an output and switches nothing),
    slanting down onto the work. Calibrated once over the probed top (the line at four heights
    gives the sheet's place); then **Scan the setup** sweeps the line across the block and 35 mm
    around it: a point cloud in the 3D preview, how flat the top is, and what stands beside the
@@ -372,7 +377,7 @@ whole flow without hardware and is how it is tested.
 | Time | estimated like grbl's planner: acceleration and junction deviation, forward and backward pass |
 | Checks | machine travel, chuck collision, the mill tool's holder and the spindle nose against clamps, the rotary's chuck and the material when their sizes are given (`HOLDER_OBSTACLE` an error, `HOLDER_CLEARANCE` a warning), rapids into material, boring into solid material, boring bars that don't fit or reach, cuts deeper than the flutes or the depth of cut for the material, plunging with a non-centre-cutting endmill, impossible operations, outputs (a function a tool or operation wants that the machine has not wired: a warning and a comment in the G-code, an error with `controller.unmapped: 'error'`; M7 on a controller without it and an aux output beyond its count: errors; an output two functions share: a warning), the part contract (lathe: a diameter the user stated, `job.intent`, that the finished part misses by more than its tolerance, default ±0.05 mm, plus one slice is an error, `INTENT_OFF`; a note where there is no material to measure), a measured finish's program 2 without a reading (`MEASURE_PENDING`) or with one more than ±0.3 mm off (`MEASURE_OUT_OF_RANGE`); a separate lint of the written G-code text alone (modes before the first move, feed and spindle before cutting, only the boring subset, M5 and M30 at the end with every output off, M62–M65 with one whole-number P within the controller's aux outputs, on a rotary held by a clamp no turn of A with the clamp on and no cut with it off, arcs that end on their circle, thread passes along Z only, no sideways mill rapid below Z0 lower than the last retract); its findings block like check errors and are listed under the G-code tab |
 | G-code | a "boring" subset that runs the same on grblHAL, LinuxCNC and most others. This is the full list the emitter writes: G0 G1 G2 G3 (XY arcs with I J on the mill, ZX arcs with I K on the lathe), G33 Z K (thread passes, needs spindle sync), G4 P (dwells: the spindle getting to speed, an output's wait, `G4 P0` so an output switches after the moves before it), G17 (mill) / G18 (lathe), G7 / G8 (lathe X as diameter / radius), G21, G90, G94, G54, G97, S with M3, M5, M0 (tool changes), M7 M8 M9 (mist, flood, off) and M62 M63 M64 M65 P n (aux outputs; P a whole number) for the functions a tool or operation switches (`functions`, wired per machine in `machine.functions`; docs/design/output-mapping.md; in the app an "Outputs" dropdown on the tool and on the operation, "as the tool" by default, and Setup → Machine settings → Outputs wiring each function to not wired, M8, M7 or aux P n, at once or synchronised, with its wait, "+ function" and the controller's M7, aux count and warn/block for an unwired function) and the rotary's clamp, M30; words X Y Z I J K F S P; on a rotary job the rotary's letter (A), only as `G0 A…` alone on its line, at or above the clear height. No G96/G95, cutter compensation, canned cycles or tool length offsets |
-| Preview | three.js: toolpath (feeds blue, rapids orange), the part as it is cut (fresh cuts glow and fade), timeline scrubber, tool marker |
+| Preview | three.js: toolpath (feeds blue, rapids orange), the part as it is cut (fresh cuts glow and fade), timeline scrubber, tool marker, coolant only where the program switches flood or mist on |
 | Job files | Save the job as a file (`<name>.swarf.json`: machine, stock, tools, operations, drawings, notes) and open it again, here or on another computer. A file is checked like any other input before it becomes the job |
 | Tool library | your own cutters, entered once: "Keep in the library" on a tool, "Add to the job" in any later job (lathe tools keep their stored offset in the tool post). Kept in this browser; saved and read as a file to move it |
 | Setup sheet | one printable page per job: stock, where the zero is, what holds the work, the tools in the order the program asks for them and how far each must reach, every operation with rpm, feed, depth and time, and when any switches an output, what each tool and operation switches and on which output, a drawing with the zero and the cuts; for round stock in the rotary also which way +A turns, the angles in the order they are cut and the height A turns at |

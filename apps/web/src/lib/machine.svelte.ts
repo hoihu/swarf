@@ -13,6 +13,7 @@ import { openSerial, serialSupported } from './serial.ts';
 import { openWebSocket } from './websocket.ts';
 import { openNcSender } from './ncsender.ts';
 import { rotaryGate } from './rotarygate.ts';
+import { stopLines } from './switches.ts';
 
 const URL_KEY = 'swarf.grblUrl';
 const NC_KEY = 'swarf.ncsenderUrl';
@@ -127,7 +128,11 @@ class Machine {
             }
           };
         // what the simulated camera sees: the machine where it really is (not the last status report), the laser as switched
-        simWorld.truth = { pos: () => [...sim.pos] as [number, number, number], laser: () => sim.flood };
+        simWorld.truth = { pos: () => [...sim.pos] as [number, number, number], laser: () => {
+          // the simulated line laser is lit by whatever output its function is wired to
+          const o = store.job.machine.functions.find((f) => f.id === 'laser')?.output;
+          return !!o && (o.kind === 'aux' ? !!sim.aux[o.p] : o.kind === 'm8' ? sim.flood : sim.mist);
+        } };
         this.simulated = true;
         this.#sim = sim;
         t = sim;
@@ -292,10 +297,10 @@ class Machine {
       this.message = e instanceof Error ? e.message : String(e);
     }
   }
-  /** Stop everything: nothing more is sent, motion is held, then the controller reset (spindle off). */
+  /** Stop everything: nothing more is sent, motion is held, then the controller reset (spindle off) and every output the machine maps switched off (switches.ts). */
   stop = () => {
     this.record.ev('Stop pressed');
-    return this.#s?.stop();
+    return this.#s?.stop(stopLines(store.job.machine));
   };
 
   feed = (cmd: 'feed100' | 'feedPlus10' | 'feedMinus10') => this.#s?.override(RT[cmd]);

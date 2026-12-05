@@ -1,8 +1,8 @@
 /**
  * The line laser in use (mill): calibrating its sheet over the probed top, and scanning the setup
  * into points, a description of the top and the obstacles beside the block. The laser is switched
- * with the flood coolant output (M8 on, M9 off), so each picture can be compared with one without
- * the line.
+ * through the output its function (`laser`) is wired to in Machine settings → Outputs (switches.ts),
+ * so each picture can be compared with one without the line; unwired, nothing starts.
  */
 import { roundTo } from '@swarf/cam';
 import type { V2, V3 } from './geometry.ts';
@@ -10,6 +10,7 @@ import { analyseScan, calibratePlane, extractLine, triangulate, type Obstacle, t
 import { camera } from './camera.svelte.ts';
 import { machine } from '../machine.svelte.ts';
 import { store } from '../store.svelte.ts';
+import { laserAsk, switchLaser } from '../switches.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,10 +36,9 @@ class LaserScan {
   }
 
   async #laser(on: boolean): Promise<void> {
-    const r = await machine.request(on ? 'M8' : 'M9');
-    if (!r.ok) throw new Error(r.message ?? 'The controller refused M8/M9.');
-    // until the status shows it, and the camera has a new picture since
-    for (let i = 0; i < 40 && !!machine.status?.acc?.includes('F') !== on; i++) await sleep(50);
+    const shows = await switchLaser(store.job.machine, on, (l) => machine.request(l));
+    // until the status shows it (an aux output it does not show), and the camera has a new picture since
+    for (let i = 0; shows && i < 40 && !!machine.status?.acc?.includes(shows) !== on; i++) await sleep(50);
     await this.#freshFrame();
   }
 
@@ -87,6 +87,11 @@ class LaserScan {
       this.error = 'The spindle is on: stop it (M5) first.';
       return;
     }
+    const ask = laserAsk(store.job.machine);
+    if (ask) {
+      this.error = ask;
+      return;
+    }
     this.busy = true;
     this.step = name;
     try {
@@ -94,7 +99,7 @@ class LaserScan {
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
     } finally {
-      await machine.request('M9').catch(() => {});
+      await switchLaser(store.job.machine, false, (l) => machine.request(l)).catch(() => {});
       this.busy = false;
       this.step = '';
     }

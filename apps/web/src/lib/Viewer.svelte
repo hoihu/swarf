@@ -2,7 +2,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { LatheMaterial, MillMaterial, RotaryMaterial, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
+  import { LatheMaterial, MillMaterial, RotaryMaterial, coolantOn, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
   import { anglesOf, drawingLines, latheMesh, millMesh, partAngle, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, turnTo, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
@@ -25,7 +25,8 @@
     liveTool = null,
     fixtures = null,
     spindle = 0,
-  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius), with A when it reports one. */ live?: (Vec3 & { a?: number }) | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number } = $props();
+    liveCoolant = false,
+  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius), with A when it reports one. */ live?: (Vec3 & { a?: number }) | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number; /** The connected machine's flood or mist is on. */ liveCoolant?: boolean } = $props();
 
   let host: HTMLDivElement;
   let renderer: THREE.WebGLRenderer | null = null;
@@ -55,7 +56,7 @@
   let fixture: THREE.Object3D | null = null;
   let tool: THREE.Object3D | null = null;
   let toolKey = '';
-  let tips: { p: Vec3; tool: number; cut: boolean; rpm: number }[] = [];
+  let tips: { p: Vec3; tool: number; cut: boolean; rpm: number; coolant: boolean }[] = [];
   /** The angle of A after the first k moves (all 0 without a rotary): the part and its toolpath are turned to it. */
   let angles: number[] = [0];
   /** Each move as walked: where it starts, and the move. */
@@ -336,9 +337,11 @@ float freshCut() {
     between = null;
     let time = 0;
     const rapid = Math.max(1, job.machine.rapidRate);
+    // coolant where the program switches flood or mist on, segment by segment
+    const wet = program.segments.map((s) => coolantOn(job, s));
     for (const w of walk(program)) {
       const seg = program.segments[w.seg]!;
-      tips.push({ p: w.move.to, tool: seg.tool, cut: w.move.type !== 'rapid' && (engaged(w.move.to, seg.tool) || engaged(w.from, seg.tool)), rpm: seg.rpm });
+      tips.push({ p: w.move.to, tool: seg.tool, cut: w.move.type !== 'rapid' && (engaged(w.move.to, seg.tool) || engaged(w.from, seg.tool)), rpm: seg.rpm, coolant: wet[w.seg]! });
       moves.push({ from: w.from, move: w.move });
       const f = w.move.type === 'rapid' ? rapid : w.move.f;
       time += f > 0 ? (moveLength(w.from, w.move) / f) * 60 : 0;
@@ -719,7 +722,8 @@ float freshCut() {
       }
       chips.emit(CHIPS[job.workMaterial] ?? CHIPS.aluminium!, lastTip, tip, away, lathe ? Math.max(4, d ?? 6) : d, dt);
     }
-    if (look.coolant && rpm > 0 && !overlay && nozzle && tool) {
+    // the stream when the program (or the connected machine) has flood or mist on
+    if (look.coolant && rpm > 0 && (live ? liveCoolant : !!t?.coolant) && !overlay && nozzle && tool) {
       const mouth = (nozzle.userData.mouth as THREE.Vector3).clone().add(tool.position);
       const d = toolOf(job, (live ? liveTool : null) ?? t?.tool ?? 0)?.diameter ?? 6;
       const target = lathe ? tip.clone().add(new THREE.Vector3(0.5, 0.5, 0)) : tip.clone().add(new THREE.Vector3(-d * 0.3, d * 0.5, d * 0.2));

@@ -14,6 +14,8 @@ const OUT = process.argv[2] ?? require('os').tmpdir();
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem('swarf.sections', 'all'); }); await p.reload();
   await p.getByRole('button', { name: 'File' }).click();
   await p.getByRole('menuitem', { name: 'Mill example' }).click();
+  // the line laser on aux 2 (Setup → Machine settings → Outputs): a new machine has it unwired
+  await p.evaluate(() => { const s = window.__swarfStore, job = JSON.parse(JSON.stringify(s.job)); job.machine.functions.find((f) => f.id === 'laser').output = { kind: 'aux', p: 2, sync: false }; s.set(job); });
   await p.getByRole('button', { name: /^Machine/ }).click();
   await p.getByRole('button', { name: /Connect a simulated/ }).click();
   await p.waitForFunction(() => window.__swarfMachine?.status?.wpos, null, { polling: 200, timeout: 20000 });
