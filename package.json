@@ -22,6 +22,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit && npm run check -w @swarf/web",
     "knip": "knip",
+    "verify": "npm run typecheck && npm test && npm run build && npm run knip",
     "server": "node tools/server/src/main.ts --serve",
     "mcp": "node tools/server/src/main.ts",
     "check:ui": "node scripts/check-ui.mjs",

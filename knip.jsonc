@@ -1,4 +1,4 @@
-// knip: no unused files, exports or dependencies (npm run knip, the fourth check in CI).
+// knip: no unused files, exports or dependencies (npm run knip, a local check; not run in CI).
 // Workspaces, the Vite/Svelte entry points and the vitest tests are found by knip's plugins.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
