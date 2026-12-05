@@ -395,6 +395,8 @@ export function machineFrom(value: Record<string, unknown>, was: Machine): Recor
 
 /** The machine templates the settings offer: mills only (the lathe has none yet). */
 export const templatesFor = (kind: MachineKind): readonly MachineTemplate[] => (kind === 'mill' ? listTemplates() : []);
+/** The template the settings offer first: the owner's mill. Only preselected; a new job still starts on the generic mill. */
+export const PRESELECTED_TEMPLATE = 'richner-bloq53-steel';
 
 /** What changed from one machine to the next, one line per settings field ("Max rpm: 9000 → 6000"). */
 export function machineChanges(was: Machine, now: Machine): string[] {

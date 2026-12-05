@@ -26,7 +26,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   machine templates (each parsed with `Machine`; any number that is not the generic mill's needs
   a source and a line in `verify`, which the registry test enforces). `applyTemplate` takes the
   template's machine but `rotary`, `functions`, `controller` and `spindleNose`, which stay the
-  job's; only the user applies one (Machine settings), never the agent.
+  job's; only the user applies one (Machine settings), never the agent. The Richner BLOQ
+  entries take travel, rpm and feed from the maker's site; their envelope is the generic mill's
+  work zero cut to the published travel.
   Lathe X is a radius internally; the emitter writes diameters (G7), or radii (G8) with
   `xMode: 'radius'`. Mill X0 Y0 is the stock's
   front-left corner, Z0 the top after facing. A mill operation without `zTop` starts from the Z

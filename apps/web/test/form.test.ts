@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES, Job, Machine, Tool, analyze, applyTemplate } from '@swarf/cam';
-import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, templatesFor, toolFieldsFor, toolFrom, toolValue } from '../src/lib/form.ts';
+import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, PRESELECTED_TEMPLATE, templatesFor, toolFieldsFor, toolFrom, toolValue } from '../src/lib/form.ts';
 
 const outOfRange = (job: Job) => analyze(job).diagnostics.some((d) => d.code === 'OUT_OF_RANGE');
 
@@ -100,6 +100,9 @@ describe('Machine settings: start from a template', () => {
   it('lists templates on a mill only', () => {
     expect(templatesFor('mill').map((t) => t.id)).toContain('generic-mill');
     expect(templatesFor('lathe')).toEqual([]);
+    // the owner's BLOQ 5³ is offered first; a new job still starts on the generic mill
+    expect(templatesFor('mill').map((t) => t.id)).toContain(PRESELECTED_TEMPLATE);
+    expect(EXAMPLES.mill().machine.name).toBe('grblHAL mill');
   });
 
   it('says what applying it changed, in the form\'s words, and nothing when it changed nothing', () => {
