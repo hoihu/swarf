@@ -36,6 +36,8 @@ const SUBSET_G: Record<MachineKind, Set<string>> = {
 };
 const SUBSET_M = new Set(['0', '2', '3', '4', '5', '7', '8', '9', '30', '62', '63', '64', '65']);
 const AUX_M = ['62', '63', '64', '65'];
+/** Every G and M word the lint lets through on either machine (README's G-code row names the same). */
+export const subsetWords = (): string[] => [...new Set([...SUBSET_G.lathe, ...SUBSET_G.mill].map((n) => `G${n}`)), ...[...SUBSET_M].map((n) => `M${n}`)];
 const LETTERS: Record<MachineKind, string> = { lathe: 'GMXZIKFSP', mill: 'GMXYZIJFSP' };
 /** The modes that must be in force before the first move: [needed one of, what to say]. */
 const MODES: Record<MachineKind, [string[], string][]> = {
