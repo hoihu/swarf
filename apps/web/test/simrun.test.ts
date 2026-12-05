@@ -2,10 +2,13 @@
  * Whole programs on the simulated mill with real setups on its table: the streamer, the simulated
  * controller and the simulated world together. What the checks let through must run without the
  * tool touching what holds the block; what they flag does run into it (the simulator goes on where
- * a machine would not).
+ * a machine would not). And every mill part of the corpus (packages/cam/test/parts/mill/*.json)
+ * on the bare controller, rotary parts on one with an A axis, whole and started again at each
+ * operation: a new part in the corpus is covered without touching this file.
  */
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, analyze, emit, errorsOf, hasErrors, resumeFrom } from '@swarf/cam';
+import { EXAMPLES, Job, analyze, emit, errorsOf, hasErrors, openJobFile, resumeFrom } from '@swarf/cam';
 import { SimGrbl, Streamer, type JobState, type SimOptions } from '@swarf/grbl';
 import { simWorld } from '../src/lib/simworld.ts';
 import type { SetupName } from '../src/lib/sim/setups.ts';
@@ -189,4 +192,100 @@ describe('programs on the simulated mill', () => {
     expect(simWorld.crashes).toEqual([]);
     expect(sim.spindle).toBe(0);
   }, 40000);
+});
+
+const dir = new URL('../../../packages/cam/test/parts/mill/', import.meta.url);
+const NAMES = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
+
+/** Where the program leaves the machine, work coordinates: the last X, Y, Z (and A) it writes (all G90, G54). */
+function endOf(text: string): Record<string, number> {
+  const at: Record<string, number> = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\(.*?\)|;.*$/g, '').toUpperCase();
+    for (const m of line.matchAll(/([XYZA])\s*([-+]?(?:\d+\.?\d*|\.\d+))/g)) at[m[1]!] = Number(m[2]);
+  }
+  return at;
+}
+
+interface End {
+  state: string;
+  messages: string[];
+  changes: number;
+  pos: Record<string, number>;
+  spindle: number;
+  outputs: string[];
+}
+
+/** Stream `text` on a fresh simulated mill (A where the job has a rotary, standing at `a0` degrees); answer every pause. */
+async function stream(job: Job, text: string, a0 = 0): Promise<End> {
+  const rotary = !!job.machine.rotary;
+  const sim = new SimGrbl({ wco: [-200, -120, -80], mpos: [-160, -95, -30], speed: 2000, rapid: 3000, ...(rotary ? { axes: 4 } : {}) });
+  sim.a = a0;
+  const messages: string[] = [];
+  const states: string[] = [];
+  const s = new Streamer(sim, { job: (st, msg) => (states.push(st), msg && messages.push(msg)), log: (d, t) => d === 'in' && /error:|ALARM/.test(t) && messages.push(t.trim()) }, { pollMs: 4 });
+  await wait(20);
+  let changes = 0;
+  await s.run(text, { skipLeadingPause: true });
+  for (let i = 0; i < 20000 && !['done', 'failed', 'stopped'].includes(s.jobState); i++) {
+    if (s.jobState === 'waiting') {
+      // the tool change: spindle off, the machine still; the operator answers and it goes on
+      expect(sim.spindle).toBe(0);
+      expect(sim.state).toBe('Idle');
+      changes++;
+      await s.resume();
+    }
+    await wait(2);
+  }
+  // (done once the last line is acknowledged: let the machine finish its moves)
+  for (let i = 0; i < 2000 && sim.state !== 'Idle'; i++) await wait(2);
+  await s.close();
+  await sim.close();
+  const w = sim.pos.map((v, i) => v - sim.wco[i]!);
+  const pos: Record<string, number> = { X: w[0]!, Y: w[1]!, Z: w[2]! };
+  if (rotary) pos.A = sim.a - sim.wcoA;
+  const outputs = [sim.flood && 'flood', sim.mist && 'mist', ...sim.aux.map((a, p) => a && `aux ${p}`)].filter((o): o is string => !!o);
+  return { state: s.jobState, messages, changes, pos, spindle: sim.spindle, outputs };
+}
+
+/** `end` stands where the program `text` ends, everything off, no error or alarm on the way. */
+function endsWell(end: End, text: string): void {
+  expect(end.messages).toEqual([]);
+  expect(end.state).toBe('done');
+  const want = endOf(text);
+  expect(Object.keys(end.pos).sort()).toEqual(Object.keys(want).sort());
+  for (const k of Object.keys(want)) expect(end.pos[k], k).toBeCloseTo(want[k]!, 3);
+  expect(end.spindle).toBe(0);
+  expect(end.outputs).toEqual([]);
+}
+
+/** Parts known to fail on the simulated controller, with what goes wrong: their tests are it.fails until fixed. (None now.) */
+const KNOWN: Record<string, string> = {};
+
+describe.each(NAMES)('corpus part %s on the simulated controller', (name) => {
+  const job = openJobFile(readFileSync(new URL(`${name}.json`, dir), 'utf8'));
+  const a = analyze(job);
+  const whole = emit(job, a.program).text;
+  const pauses = whole.split('\n').filter((l) => /^M0*[01]$/.test(l.trim())).length;
+  const test = KNOWN[name] ? it.fails : it;
+
+  test('runs through: every tool change answered, no error or alarm, ends where the program ends with everything off', async () => {
+    expect(hasErrors(a.diagnostics)).toBe(false);
+    const end = await stream(job, whole);
+    endsWell(end, whole);
+    // every pause but the leading one (passed over) is a tool change, answered
+    expect(end.changes).toBe(pauses - 1);
+  }, 30000);
+
+  // the operation boundaries; started again there from a machine standing anywhere (A turned too)
+  const bounds = a.program.segments.map((_, i) => i).filter((i) => i > 0);
+  if (bounds.length) {
+    test.each(bounds)('started again at operation %i: ends as the whole run does', async (seg) => {
+      const r = resumeFrom(job, a.program, seg);
+      expect(hasErrors(r.diagnostics)).toBe(false);
+      const part = emit(job, r.program, { fromSegment: seg }).text;
+      const end = await stream(job, part, 37);
+      endsWell(end, whole);
+    }, 30000);
+  }
 });
