@@ -3,13 +3,13 @@
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
   import OutputsSettings from './OutputsSettings.svelte';
-  import { issuesByField, machineFields, machineFrom, machineValue, opFields, opOutputsNote, stockKinds, switchStock, toolFieldsFor, toolFrom, toolValue } from './form.ts';
+  import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, opFields, opOutputsNote, stockKinds, switchStock, templatesFor, toolFieldsFor, toolFrom, toolValue } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
   import { ui } from './ui.svelte.ts';
   import { download as saveAs, fileName, files, programName } from './files.svelte.ts';
-  import { LatheMaterial, hasErrors, inLibrary, measureLathe, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
+  import { LatheMaterial, applyTemplate, hasErrors, inLibrary, measureLathe, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
 
   type Tab = 'ops' | 'stock' | 'tools' | 'gcode';
   let tab = $state<Tab>('ops');
@@ -30,6 +30,7 @@
     draft = null;
     toolDraft = null;
     machineDraft = null;
+    templateNote = '';
     toolOpen = null;
   });
 
@@ -131,6 +132,23 @@
     }
     machineDraft = null;
     store.set({ ...job, machine: m.data });
+  }
+
+  // a template replaces the machine but what only the user knows (cam/src/templates.ts); parsed as Machine there
+  const templates = $derived(templatesFor(job.machine.kind));
+  let templateId = $state('generic-mill');
+  const template = $derived(templates.find((t) => t.id === templateId));
+  let templateNote = $state('');
+  function useTemplate(): void {
+    try {
+      const next = applyTemplate(job, templateId);
+      const changed = machineChanges(job.machine, next.machine);
+      templateNote = changed.length ? `Changed: ${changed.join('; ')}.` : 'Nothing changed.';
+      machineDraft = null;
+      store.set(next);
+    } catch (e) {
+      templateNote = `Not applied: ${(e as Error).message}`;
+    }
   }
 
   // ---- tools: the same forms
@@ -361,6 +379,22 @@
       <p class="muted">{job.machine.name}: {job.machine.minRpm}–{job.machine.maxRpm} rpm, feed up to {job.machine.maxFeed} mm/min.</p>
       <details class="add">
         <summary>Machine settings</summary>
+        {#if templates.length}
+          <div class="row">
+            <label>Start from template <select bind:value={templateId}>{#each templates as t (t.id)}<option value={t.id}>{t.name}</option>{/each}</select></label>
+            <button class="btn" disabled={!template} onclick={useTemplate}>Apply</button>
+          </div>
+          {#if template}
+            <p class="muted small">{template.summary} Keeps your rotary, outputs, controller and spindle nose.</p>
+            {#if template.verify.length}
+              <details><summary class="small">To verify on the machine</summary><ul class="small">{#each template.verify as v (v)}<li>{v}</li>{/each}</ul></details>
+            {/if}
+            {#if template.sources.length}
+              <p class="small">Sources: {#each template.sources as src, i (src.url)}{i ? ', ' : ''}<a href={src.url} target="_blank" rel="noopener noreferrer">{src.label}</a>{/each}</p>
+            {/if}
+          {/if}
+          {#if templateNote}<p class="small" role="status">{templateNote}</p>{/if}
+        {/if}
         <SchemaForm fields={machineFields(job.machine.kind, machineDraft?.value ?? machineValue(job.machine))} value={machineDraft?.value ?? machineValue(job.machine)} errors={machineDraft?.errors ?? {}} onchange={editMachine} />
       </details>
       <OutputsSettings />
