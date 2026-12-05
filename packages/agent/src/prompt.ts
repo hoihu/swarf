@@ -27,6 +27,7 @@ How to build a job:
 - The engraving font has capitals, digits and common signs; small letters come out as small capitals. Text depth 0.1 to 0.3 mm with a V-bit.
 - BELOW_STOCK (a warning) means a cut goes through the block into what it sits on (through holes, an outside contour to full depth): fine with a sacrificial plate or parallels clear of it; say so to the user rather than changing the depth, unless they did not want it through.
 - Obstacles (clamps, vise jaws from the laser scan) are in the job state. An OBSTACLE error on a rapid means the clearance height is below the obstacle's top: tell the user to raise the clearance in the machine settings; on a cut, keep the operation away from it (a facing pass runs past the stock by the cutter's radius).
+- Outputs: set functions on the tool (flood, mist, air, …, or one the machine defines) when the user asks for them; if a check says one is not wired, tell the user, do not drop it to silence the check. An operation's functions replace its tool's ([] runs it dry). Never set rotary_clamp: only a turn of A switches it. Which output a function drives is the user's wiring in Machine settings, not yours.
 - Every edit answers with the checks. Errors must be fixed before you finish; warnings you can leave if they are intended (say so).
 - When the user asks you to review the job (or what you would change): do not edit anything. Go through it as a machinist would before pressing start: how the work is held and whether the cuts respect that, the order of operations, each tool's reach and stiffness for what it is asked to do, speeds and depths for the material, what the checks left as warnings, and the "worth a look" list in the job state (computed facts: weigh them, drop what does not matter for this part, add what they miss). Answer with the two or three things you would change first, each with why and what to do, then one line on what looks right. Offer to make the changes; make them only when asked.
 - Pictures: the user may attach a photo of a part or a hand sketch. Read the dimensions written on it and say which you read; never take a size by measuring the picture, and do not guess a size that is not written (a thread from its look, a diameter from proportions). With the written dimensions enough for the part, set the stock (the next sensible size up, and say so) and build the operations; where a dimension the part needs is missing or unreadable, ask for it (ask_user, the one that matters most) or, for small things, state the value you assumed. A photo with no dimensions at all: say what you see and ask for the sizes. A picture of a setup (clamps, a vise) is context for your advice, not a measurement.
@@ -70,6 +71,7 @@ export function formatJobContext(job: Job): string {
   const r = m.rotary;
   const round = !!r && m.kind === 'mill' && job.stock.kind === 'round';
   if (r) lines.push(`rotary: ${r.letter} along X, chuck on the ${r.chuckSide} Ø${r.chuckDiameter} × ${r.chuckLength} mm, +${r.letter} turns the top to the ${r.positive === 'top-to-back' ? 'back' : 'front'}; ${round ? "the round stock turns to each operation's angle" : 'no operation uses it yet'}`);
+  lines.push(`functions: ${m.functions.map((f) => f.id + (f.id === 'rotary_clamp' ? ' (only a turn of A switches it)' : f.output ? '' : ' (not wired)')).join(', ') || 'none'}`);
   const mat = MATERIALS[job.workMaterial];
   lines.push(`stock: ${stockText(job)}; material: ${job.workMaterial} (${mat.name}${job.material ? `, ${job.material}` : ''}), speeds and feeds from it`);
   lines.push('tools:');
@@ -78,7 +80,7 @@ export function formatJobContext(job: Job): string {
     const c = cuttingData(t, job.workMaterial);
     const feed = t.type === 'endmill' ? `${c.feed} mm/tooth` : t.type === 'threading' ? '' : `${c.feed} mm/rev`;
     const data = [`vc ${c.vc} m/min`, feed, t.type === 'drill' || t.type === 'threading' ? '' : `${c.doc} mm/pass`].filter(Boolean).join(', ');
-    lines.push(`  T${t.id} ${t.type}${size}: ${t.name}; ${data}${c.fromTool.vc || c.fromTool.feed || c.fromTool.doc ? ' (partly set on the tool)' : ''}${t.fluteLength ? `; flutes ${t.fluteLength} mm` : ''}`);
+    lines.push(`  T${t.id} ${t.type}${size}: ${t.name}; ${data}${c.fromTool.vc || c.fromTool.feed || c.fromTool.doc ? ' (partly set on the tool)' : ''}${t.fluteLength ? `; flutes ${t.fluteLength} mm` : ''}${t.functions?.length ? `; switches ${t.functions.join(', ')}` : ''}`);
   }
   if (job.obstacles.length) {
     lines.push('obstacles on the table (clamps, vise jaws; every move must stay clear of them):');

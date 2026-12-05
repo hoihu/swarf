@@ -177,8 +177,11 @@ export const Tool = z.object({
    * the spindle nose. Checked against clamps and the material; absent: only the cutter is.
    */
   holder: z.object({ diameter: pos, length: pos }).optional(),
-  /** Ids of the machine's functions this tool switches on (flood, mist, air, …); absent or [] = dry. */
-  functions: z.array(FunctionId).max(4).optional(),
+  functions: z
+    .array(FunctionId)
+    .max(4)
+    .optional()
+    .describe("Ids of the machine's functions this tool switches on while it cuts (flood, mist, air, … or one the machine defines; the job state lists them); absent or []: dry. Never rotary_clamp: only a turn of A switches that"),
 });
 export type Tool = z.infer<typeof Tool>;
 
@@ -229,8 +232,11 @@ const common = {
   tool: z.number().int().min(1).describe('Tool number from the tool table'),
   rpm: pos.optional().describe('Spindle speed override (otherwise from the tool cutting speed)'),
   feed: pos.optional().describe('Cutting feed override, mm/min'),
-  /** Absent: as the tool; []: dry. */
-  functions: z.array(FunctionId).max(4).optional(),
+  functions: z
+    .array(FunctionId)
+    .max(4)
+    .optional()
+    .describe("Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that"),
 };
 
 // ---------- lathe ----------

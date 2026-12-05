@@ -209,7 +209,12 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   user message, edits through tools that answer with fresh checks, may ask one question per turn,
   and is sent back to fix errors when it tries to finish with any. On a mill with a rotary,
   `set_stock` takes round stock (refused elsewhere), and the job state names the rotary and the
-  angle of each operation (`A90°`, `A 6 × round from 0°`).
+  angle of each operation (`A90°`, `A 6 × round from 0°`). Outputs: the agent sets `functions`
+  (ids only) on tools and operations through `set_tool` / `add_operation` / `update_operation`;
+  the job state lists the machine's functions with the unwired ones marked (`functions: flood,
+  mist, air (not wired)`) and what each tool switches, never the outputs, and it has no tool to
+  edit the machine. Its prompt says not to drop an unwired function to silence the check and
+  never to set `rotary_clamp` (`ROTARY_CLAMP_WANTED` blocks it anyway).
 
 ## Roadmap
 

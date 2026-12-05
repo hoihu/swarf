@@ -85,7 +85,23 @@ export const DEMO_SCRIPTS: Script[] = [
       [say('Added the hex: the tool rises to the clear height before each turn of A. Check which way +A turns and that the bar runs true before you run it.')],
     ],
   },
+  {
+    name: 'flood',
+    match: /\b(flood|coolant|kühlung|kühlmittel)\b/i,
+    steps: [
+      [use('get_job', {})],
+      ({ messages }) => {
+        // the job as get_job answered: the tool the first operation uses, as it is, with flood on
+        const result = messages.at(-1)?.content.find((b) => b.type === 'tool_result');
+        const job = result?.type === 'tool_result' ? (JSON.parse(result.content) as { job: { tools: { id: number; name: string; functions?: string[] }[]; operations: { tool: number }[] } }).job : undefined;
+        const tool = job?.tools.find((t) => t.id === (job.operations[0]?.tool ?? 1));
+        if (!tool) return [say('The tool table is empty: there is no tool to put flood on.')];
+        return [say(`Flood on T${tool.id} ${tool.name}.`), use('set_tool', { tool: { ...tool, functions: [...new Set([...(tool.functions ?? []), 'flood'])] } })];
+      },
+      [say('Flood is on with that tool: the program switches it on before the first cut and off at the tool change and the end. If the check says flood is not wired, wire it in Machine settings → Outputs.')],
+    ],
+  },
 ];
 
 export const DEMO_FALLBACK =
-  'This is the offline demo: it only knows three requests, e.g. "turn a pin Ø16 x 25" (lathe), "pocket 30 x 20 x 5" (mill) or "hex 17 across" (round stock in the rotary). Add an API key in Settings to talk to a real model.';
+  'This is the offline demo: it only knows four requests, e.g. "turn a pin Ø16 x 25" (lathe), "pocket 30 x 20 x 5" (mill), "hex 17 across" (round stock in the rotary) or "flood on" (on the tool of the first operation). Add an API key in Settings to talk to a real model.';

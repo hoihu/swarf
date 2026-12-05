@@ -162,6 +162,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -227,6 +228,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -315,6 +317,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -423,6 +426,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -486,6 +490,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -559,6 +564,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -624,6 +630,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -703,6 +710,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -816,6 +824,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -873,6 +882,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -970,6 +980,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -1129,6 +1140,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -1379,6 +1391,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -1521,6 +1534,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -1673,6 +1687,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -1815,6 +1830,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2016,6 +2032,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2160,6 +2177,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2359,6 +2377,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2491,6 +2510,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2608,6 +2628,7 @@
          "exclusiveMinimum": 0
         },
         "functions": {
+         "description": "Ids of the machine's functions for this operation instead of the tool's (flood, mist, air, …); absent: as the tool; []: dry. Never rotary_clamp: only a turn of A switches that",
          "maxItems": 4,
          "type": "array",
          "items": {
@@ -2991,6 +3012,7 @@
        ]
       },
       "functions": {
+       "description": "Ids of the machine's functions this tool switches on while it cuts (flood, mist, air, … or one the machine defines; the job state lists them); absent or []: dry. Never rotary_clamp: only a turn of A switches that",
        "maxItems": 4,
        "type": "array",
        "items": {

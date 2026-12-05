@@ -1,6 +1,6 @@
 # Coolant and other outputs, per tool (design)
 
-Status: the schema (PR 1, M8a), the simulator (PR 2, M8b) and the emitter and checks (PR 3, M8c) and the UI (PR 4, M8d) are in, and the preview, Stop and the laser (PR 5, M8e). Question: how does the user say which machine function (flood,
+Status: all in: the schema (PR 1, M8a), the simulator (PR 2, M8b), the emitter and checks (PR 3, M8c), the UI (PR 4, M8d), the preview, Stop and the laser (PR 5, M8e) and the agent (PR 6, M8f). Question: how does the user say which machine function (flood,
 mist, air blast, dust shoe / vacuum, line laser, or one they define) a tool or operation uses,
 and which controller output drives it on this machine, without ever typing G-code?
 
