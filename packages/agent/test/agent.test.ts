@@ -247,6 +247,62 @@ describe('drawings', () => {
   });
 });
 
+describe('outputs', () => {
+  /** Every property of a JSON schema, with its path. */
+  function props(s: unknown, path = ''): [string, Record<string, unknown>][] {
+    if (!s || typeof s !== 'object') return [];
+    const o = s as Record<string, unknown>;
+    const own = Object.entries((o.properties ?? {}) as Record<string, Record<string, unknown>>).map(([k, v]) => [`${path}.${k}`, v] as [string, Record<string, unknown>]);
+    return [...own, ...Object.entries(o).flatMap(([k, v]) => props(v, `${path}${k === 'properties' ? '' : `/${k}`}`))];
+  }
+
+  it('the tool schemas take functions as a list of ids, and nothing that takes an output or G-code', () => {
+    for (const t of CAM_TOOLS) {
+      for (const [path, p] of props(t.input_schema)) {
+        expect(path, `${t.name} ${path}`).not.toMatch(/output|gcode|mcode|\.m\d|\.aux\b/i);
+        if (!path.endsWith('.functions')) continue;
+        expect(p).toMatchObject({ type: 'array', items: { type: 'string', pattern: '^[a-z][a-z0-9_]{0,23}$' } });
+        expect(p.description, `${t.name} ${path}`).toMatch(/ids of the machine's functions/i);
+        expect(p.description).toMatch(/rotary_clamp/);
+      }
+      expect(t.name).not.toMatch(/machine|output/);
+    }
+    const tool = props(CAM_TOOLS.find((t) => t.name === 'set_tool')!.input_schema).filter(([k]) => k.endsWith('.functions'));
+    expect(tool).toHaveLength(1);
+    expect(props(CAM_TOOLS.find((t) => t.name === 'add_operation')!.input_schema).filter(([k]) => k.endsWith('.functions')).length).toBeGreaterThan(10);
+  });
+
+  it('the job state lists the machine\'s functions, wired or not, and what a tool switches', () => {
+    const job = EXAMPLES.mill();
+    const ctx = formatJobContext({ ...job, tools: job.tools.map((t, i) => (i ? t : { ...t, functions: ['flood'] })) });
+    expect(ctx).toMatch(/^functions: flood, mist, air \(not wired\), vacuum \(not wired\), laser \(not wired\)$/m);
+    expect(ctx).toMatch(/^ {2}T1 .*; switches flood$/m);
+    expect(ctx).not.toMatch(/M8|M7|aux/);
+    const clamp = formatJobContext({ ...job, machine: { ...job.machine, functions: [...job.machine.functions, { id: 'rotary_clamp', name: 'Rotary clamp', output: { kind: 'aux', p: 0, sync: false }, wait: 0.5 }] } });
+    expect(clamp).toMatch(/^functions: .*, rotary_clamp \(only a turn of A switches it\)$/m);
+  });
+
+  it('the prompt says to set functions and not to drop an unwired one', () => {
+    for (const text of [SYSTEM_PROMPT, MCP_INSTRUCTIONS]) {
+      expect(text).toContain('Outputs: set functions on the tool (flood, mist, air, …, or one the machine defines) when the user asks for them; if a check says one is not wired, tell the user, do not drop it to silence the check.');
+      expect(text).toMatch(/rotary_clamp/);
+    }
+  });
+
+  it('the demo sets flood on the tool and the check passes', async () => {
+    const p = port(emptyJob('lathe'));
+    const agent = new Agent({ provider: new ScriptedProvider(DEMO_SCRIPTS), job: p });
+    await turn(agent, 'turn a pin Ø12 x 30');
+    await turn(agent, 'flood on the turning tool please');
+    expect(p.job.tools.find((t) => t.id === 1)!.functions).toEqual(['flood']);
+    expect(p.job.tools.filter((t) => t.functions?.length)).toHaveLength(1);
+    const a = analyze(p.job);
+    expect(errorsOf(a.diagnostics)).toEqual([]);
+    expect(a.diagnostics.filter((d) => d.code.startsWith('OUTPUT_'))).toEqual([]);
+    expect(emit(p.job, a.program).text).toMatch(/^M8$/m);
+  });
+});
+
 describe('agent loop', () => {
   it('runs the offline pin demo to a clean job', async () => {
     const p = port(emptyJob('lathe'));
