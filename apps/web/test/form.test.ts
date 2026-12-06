@@ -96,6 +96,20 @@ describe('the holder and the spindle nose in the forms', () => {
   });
 });
 
+describe('the rigidity in Machine settings', () => {
+  it('a choice on the mill only, beside the max feed; standard leaves the key out', () => {
+    const job = EXAMPLES.mill();
+    const keys = machineFields('mill').map((f) => f.key);
+    expect(keys[keys.indexOf('maxFeed') + 1]).toBe('rigidity');
+    expect(machineFields('lathe').map((f) => f.key)).not.toContain('rigidity');
+    const f = (v: Record<string, unknown>) => machineFields('mill', v).find((x) => x.key === 'rigidity')!;
+    expect(f(machineValue(job.machine)).choices![f(machineValue(job.machine)).chosen!]!.label).toBe('Standard');
+    expect(f({ rigidity: 'rigid' }).chosen).toBe(2);
+    expect(Machine.parse(machineFrom({ ...machineValue(job.machine), rigidity: 'light' }, job.machine)).rigidity).toBe('light');
+    expect(Machine.parse(machineFrom(machineValue(job.machine), job.machine)).rigidity).toBeUndefined();
+  });
+});
+
 describe('Machine settings: start from a template', () => {
   it('lists templates on a mill only', () => {
     expect(templatesFor('mill').map((t) => t.id)).toContain('generic-mill');

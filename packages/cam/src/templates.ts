@@ -69,6 +69,7 @@ function richner(key: string, model: string, url: string, [tx, ty, tz]: [number,
       `Rapid rate (${m.rapidRate} mm/min, generic) and acceleration (${m.accel} mm/s², generic) are not published: read $110–$112 and $120–$122.`,
       `Lowest spindle speed: the site says 0 rpm; the generic ${m.minRpm} rpm is kept, check $31.`,
       'Which outputs drive flood, mist and aux, and the spindle-nose Ø, are not published: set them in Outputs and Machine settings.',
+      'Rigidity stays Standard: the cast frame is stiff, but the axis drives are small servos and nothing has been cut on this machine yet; choose Rigid in Machine settings once test cuts are clean.',
       ...(key === 'bloq53' ? ['The rotary (harmonic drive, 70 mm, optional 3-jaw chuck) is not taken from a template: type the chuck diameter and length in Rotary settings.'] : []),
     ],
   };
