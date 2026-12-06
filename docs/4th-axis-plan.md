@@ -11,99 +11,21 @@ sim, streamer; `packages/agent`: tools, prompt; `apps/web`: form, jog, probe, ma
 scene, sim/). Web sources are cited inline. Where a source was only a search summary or could
 not be reached, the text says "unconfirmed".
 
-## 0. Where the mill is today (verified in the code)
-
-- **Three axes everywhere.** `Vec3` is the only position type (`schema.ts`); `Move.to` is a
-  `Vec3` (`program.ts`); `emit.ts` writes X Y Z only; the lint's mill letters are `GMXYZIJFSP`
-  (`lint-gcode.ts`), so an A word is `UNSUPPORTED` today, which is right.
-- **Stock** is `bar` (lathe) or `block` (mill). `generate()` answers `STOCK_KIND` for anything
-  else; `generateMill` throws on non-block stock (`ops/mill.ts:74`). Of the mill operations only
-  `mill_face` reads the block's X/Y size (`ops/mill.ts:372–387`); the others take their own
-  coordinates and `zTop`/`zBottom`, and the safe plane is `stock.top + clearance`
-  (`ops/context.ts`).
-- **Material** on the mill is one height map over the block (`MillMaterial`, `sim.ts`), with
-  optional `spans` (stretches of metal per column) when the part came over from an earlier
-  setup. Its constructor already accepts a start `{ h, spans }`.
-- **Setups** (`setups.ts`, `carry.ts`): the job *is* one setup; the others wait in
-  `job.setups.others` (at most 11). A setup is a re-clamping with its own zero, its own
-  obstacles and measurements and **its own program** (`emit` writes "setup 2 of 3"). Turns are
-  an enum of quarter and half turns. `carry.ts` rebuilds the part per column by asking, for each
-  bit of a column, where that point was in the setup before.
-- **Checks** (`check.ts`): travel (`OUT_OF_RANGE`, in work coordinates), `OBSTACLE` (boxes with
-  a top; the tool is a cylinder from its tip up), `RAPID_IN_MATERIAL`, `PLUNGE`, `TOO_DEEP`,
-  `DOC_HIGH`, `BELOW_STOCK`, `THREAD_NO_HOLE`. The holder and spindle nose are not checked.
-- **The gate** `runnable()` (`pipeline.ts`) = check errors + `lintGcode(text, kind)`.
-- **Controller side** (`packages/grbl`): `parseStatus` keeps the first three numbers of
-  MPos/WPos/WCO and drops the rest; `$I` is read only for the receive buffer size
-  (`streamer.ts:423`). The simulated controller knows X Y Z; **it silently ignores any letter it
-  does not know and answers `ok`** (`sim.ts`, the word loop has no else), so today it would
-  accept `G0 A90` and not move. Jog (`jog.ts`) and probing (`probe.svelte.ts`) are X/Y/Z.
-- **Machine settings** are generated from the `Machine` schema (`apps/web/src/lib/form.ts`);
-  lathe-only fields are hidden on the mill by a name list.
-
-So nothing rotary exists, and nothing has to be undone.
-
 ## 1. What 4-axis work makes sense, and in which order
 
-Three kinds of work, as every CAM system divides them:
+Three kinds, as every CAM system (Fusion, Vectric, Mastercam) divides them: **indexed** (3+1:
+X Y Z cut, A turns between cuts at a safe height and stands still), **wrapped** (X, Z and A
+together over the axis, flat geometry rolled onto a cylinder) and **simultaneous** (all four,
+from a 3D model).
 
-| | What moves while cutting | What it needs from swarf |
-|---|---|---|
-| **Indexed (3+1)** | X Y Z only. A turns between cuts, at a safe height, then stands still. | The existing 2.5D operations, an angle per operation, one new line of G-code (`G0 A…`). |
-| **Wrapped** | X, Z and A together, the tool over the axis (Y0). Flat geometry is rolled onto a cylinder: the drawing's Y becomes an angle. | Feed moves with A, a feed rule for mixed mm/degree moves, a material model in polar form. |
-| **Simultaneous** | All four, tool off the axis, from a 3D model. | 3D model import and 3D toolpaths, which swarf does not have (ARCHITECTURE, Tier 3). |
+**Indexed first**: it reuses every tested 2.5D operation unchanged, the only new motion being
+`G0 A…` alone at a safe height, so no feed mixes millimetres and degrees (the least tested part
+of grblHAL's rotary support, section 5). A stands still while cutting, which a hobby rotary with
+no brake and some backlash handles best, and a wrong angle makes a wrong part, not a crash.
 
-How others structure it:
-
-- **Fusion**: indexed work is a tool orientation per operation. "Wrap toolpath" is a switch on
-  2D Adaptive, 2D Pocket and 2D Contour: pick a true cylinder face, Fusion takes its radius
-  ([Autodesk help, Wrap Toolpath](https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/GUID-7FF25192-AED7-4230-92DC-E22ADF15D498.htm)).
-  Simultaneous 4-axis and the Rotary strategy are part of a paid extension
-  ([Autodesk help, 4-axis toolpath](https://help.autodesk.com/cloudhelp/ENU/Fusion-CAM/files/MFG-CREATE-4-AXIS-TOOLPATH.htm)).
-- **Vectric VCarve/Aspire**: a "rotary job" has a cylinder diameter and an orientation (along X
-  or Y); the flat Y is the circumference. Z zero on the cylinder's centre is what they tell
-  users to pick for wrapped output, so Z does not depend on an uneven blank; they assume a true
-  cylinder, so the blank is rounded first
-  ([Vectric, Creating a rotary job](https://docs.vectric.com/docs/V12.0/Aspire/ENU/Help/form/creating-a-rotary-job/index.html)).
-  Wrapping is done by post-processors that replace Y by an angle
-  ([Vectric, Rotary machining and wrapping](https://docs.vectric.com/docs/V12.0/Aspire/ENU/Help/form/rotary-machining-and-wrapping)).
-- **Mastercam** has the same three: Rotary Axis Positioning (indexing), Axis Substitution
-  (wrapping flat geometry onto a diameter) and multi-axis rotary toolpaths (unconfirmed from a
-  primary source; secondary descriptions only).
-- **FreeCAD CAM**: an experimental "Enable Rotation" on two operations (indexed faces), marked
-  unfinished ([FreeCAD wiki mirror, CAM fourth axis](https://reqrefusion.github.io/FreeCAD-Documentation-html/wiki/CAM_fourth_axis.html)).
-- **Estlcam**: no 4-axis toolpaths found (one forum statement, Jan 2024,
-  [V1 forum](https://forum.v1e.com/t/fourth-axis-with-estlcam-is-it-possible/42023); unconfirmed).
-
-### Recommended order
-
-**1. Indexed first.** Reasons:
-
-- It reuses every tested 2.5D operation unchanged. The only new motion is a rapid of A alone at
-  a safe height. No feed mixes millimetres and degrees, so the least understood part of grblHAL's
-  rotary support (section 5) is not touched.
-- While cutting, A stands still. A hobby rotary has no brake and some backlash; a standing axis
-  approached from one side is the case it handles best.
-- It is where a hobby machinist's rotary parts are: features on several sides of one part
-  without re-clamping and re-zeroing.
-- A mistake in the angle makes a wrong part, not a crash: the turn happens in free air, checked.
-
-Parts it unlocks: a **hex or square** on a round bar (spanner flats, a drive end), a **D-flat**
-on a shaft, **cross holes** and holes at angles (set-screw holes in a collar, tommy-bar holes,
-radial holes round a hub), **keyways** and slots along the axis, the same pocket on four sides
-of a block, **flutes on a knob** (n slots round), **castellations** on a nut, dog-clutch teeth,
-**graduations** on a dial (one short engraved line per index) and small engraved numbers at
-each.
-
-**2. Wrapped second.** It needs A in feed moves and the feed rule, so it comes after the
-indexed work has been run on Martin's machine and A is known to behave. Parts: **text and
-drawings round a cylinder** at even depth, **helical grooves** (oil grooves, barrel-cam slots,
-spiral flutes), a scale ring with wrapped numbers, and **turning the blank round** with an end
-mill (X travelling while A turns), which is also what makes the stock run true to the axis
-before anything else is cut.
-
-**3. Simultaneous: not planned.** It needs a 3D model and 3D finishing, neither of which exists.
-It is revisited only if STEP import and 3D finishing (Tier 3) are ever done.
+**Wrapped second**, only after the indexed work has run on Martin's machine and A is known to
+behave: it needs A in feed moves and the feed rule. **Simultaneous: not planned**; it needs 3D
+model import and 3D finishing (Tier 3).
 
 ## 2. Machine config and setup
 
@@ -507,131 +429,14 @@ today; whether that includes A is the controller's configuration.
 
 ## 7. PR plan
 
-Sizes as in the backlog: S under a day and under about 300 lines, M one to three days. Every PR
+Sizes: S under a day and under about 300 lines, M one to three days. Every PR
 runs typecheck, test, build and knip, keeps README "What works" and ARCHITECTURE in step, and
 leaves every existing golden `.nc` byte-identical unless it says otherwise. Bug fixes found on
 the way start with a reproducing test. No PR weakens a check.
 
 ### Indexed
 
-**A1. Machine settings know the rotary (S).**
-Goal: `Machine.rotary` (section 2) exists and can be edited; nothing uses it.
-Files: `cam/src/schema.ts`, `presets.ts` (a "grblHAL mill with rotary" profile),
-`apps/web/src/lib/form.ts`, `agent/src/prompt.ts` (one line in the job state).
-Tests: old job files parse unchanged; a rotary round-trips through a job file; `form.test.ts`:
-the fields show on the mill only, a chuck size of 0 is refused; all goldens identical.
-
-**A2. The controller's fourth axis: reports, `$I`, simulator (S–M).**
-Goal: `packages/grbl` reads and simulates A.
-Files: `grbl/src/status.ts` (a fourth number in MPos/WPos/WCO and PRB, kept beside the three:
-existing callers untouched), `streamer.ts` (the `[AXS:n:letters]` line), `sim.ts` (`axes`
-option, section 4).
-Tests: a four-number status parses, a three-number one as before; `[AXS:4:XYZA]` is read; the
-four-axis sim turns A at its rate, reports it, sets its zero with `G10 L20`, does not wrap at
-360; the three-axis sim answers an A word with an error (start with this test: today it is
-`ok`).
-
-**A3. The lint reads A (S).**
-Goal: `lintGcode(text, kind, { rotary })` with `A_WITH_AXES`, `A_LOW`, `A_UNKNOWN`, `A_RANGE`;
-without the option an A word stays `UNSUPPORTED`. Nothing emits A yet.
-Files: `cam/src/lint-gcode.ts`, `test/lint-gcode.test.ts`.
-Tests: one passing hand-written rotary program; one failing text per rule; every existing
-golden still lints clean without the option.
-
-**A4. Round stock on the rotary, at A0, drilled (M).**
-Goal: the smallest whole slice: a round bar in the chuck, `mill_drill` and `mill_spot` from
-above at angle 0, checked, emitted, previewed.
-Files: `schema.ts` (`Stock` round), `generate.ts` and `ops/mill.ts` (the frame, home),
-`program.ts` (`a` on rapids, `walk`), `sim.ts` (`RotaryMaterial`, one angle), `check.ts`
-(`ROTARY_NOT_SET`, `ROTARY_CHUCK`, `INDEX_LOW`, `INDEX_MOVES`, `ROTARY_SETUPS`), `emit.ts`
-(header, `G0 A0` at the start and after each tool change), `pipeline.ts` (lint option),
-`planner.ts` (time of an index), `apps/web` (stock form; Viewer and `scene.ts`: a cylinder and
-a chuck, enough not to mislead), CLAUDE.md (the rotary zero), README subset list (`A`).
-Tests: golden part "cross-drilled pin" (job, `.nc`, material probes: the hole is there, the
-bar beside it is not cut); a drill into the chuck is `ROTARY_CHUCK`; a rapid through the bar
-is `RAPID_IN_MATERIAL`; a block job with a rotary configured emits byte-identical G-code;
-`runnable` refuses a hand-built Program whose index happens low; the part streams through the
-four-axis sim.
-
-**A5. Angles: holes at any angle, and n round (S–M).**
-Goal: `a` and `around` on `mill_drill` and `mill_spot`; index moves between angles; the
-positive approach.
-Files: `schema.ts`, `generate.ts`, `sim.ts` (a map per angle), `check.ts` (`A_RANGE`,
-`OP_NEEDS_ROTARY`), `emit.ts`, `check.ts` `resumeFrom` and `emit` `fromSegment` (A said again).
-Tests: golden "collar with 3 set-screw holes at 120°" and "pin with holes at 0° and 90°"; the
-angles in the text are within 0…360 and in order; an index always follows a rise to the clear
-height (lint and check both); start-in-the-middle at the third hole says A before it cuts;
-`a` on a block job is an error; the approach move appears only when arriving backwards.
-
-**A6. At the machine: A in the DRO, jog, zero, and the Run gate (S–M).**
-Goal: the first slice can be run on hardware.
-Files: `apps/web/src/lib/jog.ts`, `JogPanel.svelte`, `MachinePanel.svelte`,
-`machine.svelte.ts` (the axis check at connect, `ROTARY_NO_AXIS`, `ROTARY_SETTING`), README.
-Tests: `jog.test.ts` (A steps and hold, in degrees); Run on a three-axis sim with a rotary
-program is refused with the reason; on a four-axis sim A5's part runs to the end and A reads
-the last angle; `scripts/check-run.cjs` extended (manual, not CI).
-*After A6: a hardware trial is possible. Martin's session log answers Q2, Q7.*
-
-**A7. Flats: hex, square, D (S–M).**
-Goal: `mill_face` with `x0`/`x1` on round stock, with `a`/`around`.
-Files: `schema.ts`, `ops/mill.ts`, `generate.ts` (label "6 flats, 17 across").
-Tests: golden "hex 17 A/F on Ø20": six flats, each floor at Z8.5, material probes on a flat
-and on a corner; a flat that reaches the jaws is `ROTARY_CHUCK`; `mill_face` on a block is
-unchanged (goldens).
-
-**A8. The other operations at an angle (M; split in two if it grows).**
-Goal: `mill_slot` (keyways), `mill_pocket_rect`, `mill_pocket_circle`, `mill_engrave`,
-`mill_chamfer`, `mill_thread`, `mill_contour` (`on` and `inside`) and `mill_pocket` on round
-stock. Refused with a clear message: `mill_contour` `outside` through the part (nothing holds
-a cut-out piece on a rotary) and `follow`.
-Files: `ops/mill.ts`, `generate.ts`, `review.ts` (the rotary notes).
-Tests: golden "shaft with keyway and D-flat" and "knob with 8 flutes"; one test per operation
-that its moves on round stock equal its moves on a block with the same numbers, shifted by the
-frame; the refusals.
-
-**A9. The part as every angle left it (M).**
-Goal: material carried between index groups (section 3); the checks and the preview see a
-cross hole from the other side.
-Files: `cam/src/carry.ts` (or a sibling), `sim.ts`, `check.ts`.
-Tests: two holes at 0° and 180° meet: the second sees air where the first drilled; a pocket at
-90° into a flat cut at 0° starts from the flat; a job at one angle gives the same material as
-before this PR, cell by cell; a time bound on the hex example.
-
-**A10. The preview turns (M).**
-Goal: section 4, "the preview": chuck and tailstock on the table, the part and its toolpath
-turning with A when scrubbing, playing and live.
-Files: `apps/web/src/lib/Viewer.svelte`, `scene.ts`, `workshop/stage.ts`, `glide.ts` (A).
-Tests: `millmesh`-style tests on the mesh of a hex (vertices on the flats); a scene test that
-at move k the part's rotation is the program's angle; `tour.cjs` extended (manual).
-
-**A11. Find the axis by touching (M).**
-Goal: section 2, steps 2 to 4, and the rotary in the simulated workshop.
-Files: `apps/web/src/lib/probe.svelte.ts`, `ProbePanel.svelte`, `sim/solids.ts` (a cylinder
-along X), `sim/setups.ts`, `simworld.ts`.
-Tests (as `simsetups.test.ts`, no browser): against a bar 0.3 mm off-centre, 0.2 mm
-undersize, the axis 0.15 mm per 100 mm out of line: Y0 and Z0 within 0.01 mm of the true axis,
-the diameter and run-out within 0.02 mm, the skew reported; refuses with the spindle on and
-before the circuit was seen to close, as every probing routine.
-
-**A12. Tailstock, overhang, and the sheet (S–M).**
-Goal: `TAILSTOCK`, the three review notes, and a setup-sheet page for a rotary job (where the
-zero is, which way A turns, the angles in order, the clear height).
-Files: `check.ts`, `review.ts`, `sheet.ts`, `SetupSheet.svelte`.
-Tests: a cut into the tailstock centre is an error; the notes with their numbers; the sheet's
-data for the hex example.
-
-**A13. The assistant knows the rotary (S–M).**
-Goal: prompt lines (when to use a rotary job, the zero, `a` and `around`, order: turn round or
-face first, flats before the holes in them), `set_stock` with round stock, the job state says
-the rotary and each operation's angle, the MCP server instructions.
-Files: `agent/src/prompt.ts`, `tools.ts`, `mcp.ts`, `test/tool-schemas.json`.
-Tests: `agent.test.ts` (schemas, the state text); the offline demo gets one rotary request.
-
-**A14. A clamp on the rotary (S; after M8a–c of the output mapping).** Done.
-Goal: section 5, "Clamp or brake".
-Files: `schema.ts` (`holding`, the function), `emit.ts`, `lint-gcode.ts`, `check.ts`.
-Tests: with a clamp every index is release, wait, turn, clamp, wait; without one the text is
-byte-identical to before; the lint refuses a turn with the clamp on.
+A1–A14 (the indexed work, the clamp in A14 included) are merged; see git history.
 
 ### Wrapped (after the indexed work has run on the machine)
 
@@ -661,37 +466,3 @@ turns, the tool's width. Tests: golden "oil groove"; lead and depth read from th
 unwound angles in the text.
 
 Simultaneous 4-axis: no PR.
-
-## 8. The backlog: what stays, what is parked
-
-From `/workspace/swarf-bot/backlog.md` as of 2026-11-29 19:53.
-
-**Stays useful for the mill or the whole tool** (after or between A-items):
-
-- **M8a–f** outputs and coolant (the rotary clamp, A14, builds on a–c).
-- **S7 / G9** holder and spindle-nose check: moves up, ideally before A7 (risk 4).
-- **M16** first-article run (N6): made for exactly the first rotary runs.
-- **S4** every corpus part through the simulator; **S6** property tests of the generator
-  (extend both to rotary jobs once A5 is in); **S3c** the stricter `RAPID_LOW`.
-- **S5** agent eval; **M18** run diary; **M19** `scoreJob`.
-- **S10** bore and boss probing; **G10** rest machining; **G12** adaptive slots; **C11**
-  tool-library import; the mill side of **N5** (checks that propose a fix); **N7** fixture from
-  the part; **N11** the talking setup sheet; the mill readout of **G6** ("what it will measure"
-  for the mill, and with it the contract for mill dimensions).
-- Housekeeping: **L11b** (chat test speed), the flaky `camera.test.ts`, the unused `zAtRadius`
-  export, the browser checks never run by the bot (`check:ui`).
-- **C4** spindle power stays parked as it was (no ratings), for both machines.
-
-**Lathe-only: parked.**
-
-- **M7** sneak-up finishing (M7a, in flight, may still merge under the normal rules; M7b UI is
-  parked).
-- **M9, M10** G96 (C12).
-- **M11** tube stock (G4/C5), **M12** pre-shaped lathe stock, **M13** lathe second setup (G5).
-- **M14** lathe internal profile (G11/C7).
-- **M15** as written (lathe `CHUCK`/`OUT_OF_RANGE` suggestions); its mill follow-up stays.
-- **M17** lathe test bar (N3), **M20** circlip grooves and the further N9 tables.
-- **S8** thread pull-out (already parked), **C9** grooving family, **G13** a centre in the
-  lathe model.
-- The M6 follow-ups (contract list in the UI, an agent tool for `intent`): the contract is
-  lathe diameters only today.
