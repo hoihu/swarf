@@ -127,7 +127,8 @@ export function reviewJob(job: Job, analysis: Analysis): Diagnostic[] {
     const R = job.stock.diameter / 2;
     for (const s of p.segments) {
       const t = toolOf(job, s.tool);
-      const doc = t && cuttingData(t, job.workMaterial, job.machine).doc;
+      // the standard depth, not the machine's: a stiff frame does nothing against the motor's twist and backlash
+      const doc = t && cuttingData(t, job.workMaterial).doc;
       const at = doc && s.moves.find((m) => m.type !== 'rapid' && Math.abs(m.to.y) > R / 2 && R - m.to.z > doc + 1e-9);
       if (at && !out.some((f) => f.code === 'ROTARY_HELD_BY_MOTOR' && f.opId === s.opId))
         add('ROTARY_HELD_BY_MOTOR', `${label(s.opId)} cuts ${fixed(R - at.to.z, 1)} mm below the bar's top ${fixed(Math.abs(at.to.y), 1)} mm off the axis, deeper than one ${fixed(doc, 1)} mm pass, and the rotary holds the part with its motor only: the cut twists it and backlash lets it shift. Lighter cuts there, a clamp or brake on the rotary, or the feature turned onto the axis.`, s.opId);

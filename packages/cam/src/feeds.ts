@@ -41,7 +41,7 @@ export function rpmFor(vc: number, diameter: number): number {
  * more depth (a deeper cut at the same chip loads the spindle, not the frame's corners). The cutting
  * speed is the material's and the tool's, whatever the frame.
  */
-export const RIGIDITY = { light: { chip: 0.7, doc: 0.6 }, standard: { chip: 1, doc: 1 }, rigid: { chip: 1.2, doc: 1.4 } } as const;
+const RIGIDITY = { light: { chip: 0.7, doc: 0.6 }, standard: { chip: 1, doc: 1 }, rigid: { chip: 1.2, doc: 1.4 } } as const;
 
 /**
  * Cutting speed, feed and depth of cut for a tool in a material: the tool's values where it has
