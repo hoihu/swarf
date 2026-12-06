@@ -3,7 +3,7 @@
   import SchemaForm from './SchemaForm.svelte';
   import MeasuredNote from './MeasuredNote.svelte';
   import OutputsSettings from './OutputsSettings.svelte';
-  import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, opFields, opOutputsNote, stockKinds, switchStock, templatesFor, toolFieldsFor, toolFrom, toolValue } from './form.ts';
+  import { issuesByField, machineChanges, machineFields, machineFrom, machineValue, opFields, PRESELECTED_TEMPLATE, opOutputsNote, stockKinds, switchStock, templatesFor, toolFieldsFor, toolFrom, toolValue } from './form.ts';
   import { store } from './store.svelte.ts';
   import { OP_TEMPLATES, withWorkMaterial } from './ops.ts';
   import SetupBar from './SetupBar.svelte';
@@ -136,7 +136,7 @@
 
   // a template replaces the machine but what only the user knows (cam/src/templates.ts); parsed as Machine there
   const templates = $derived(templatesFor(job.machine.kind));
-  let templateId = $state('generic-mill');
+  let templateId = $state(PRESELECTED_TEMPLATE);
   const template = $derived(templates.find((t) => t.id === templateId));
   let templateNote = $state('');
   function useTemplate(): void {

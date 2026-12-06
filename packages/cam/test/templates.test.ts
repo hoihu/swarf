@@ -3,7 +3,7 @@
  * a job without losing its tools, operations, stock or the hardware the user typed in.
  */
 import { describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, Machine, MILL, analyze, applyTemplate, emit, generate, listTemplates, millWithRotary } from '../src/index.ts';
+import { EXAMPLES, Job, Machine, MILL, analyze, applyTemplate, emit, generate, listTemplates, millWithRotary, runnable } from '../src/index.ts';
 import { STARTING_FUNCTIONS } from '../src/schema.ts';
 
 /** Every number in a machine, by its path. */
@@ -102,5 +102,44 @@ describe('machine templates: applying one to a job', () => {
     const job = EXAMPLES.mill();
     const out = applyTemplate(job, 'generic-mill');
     expect(emit(out, generate(out).program).text).toBe(emit(job, generate(job).program).text);
+  });
+});
+
+describe('machine templates: the Richner BLOQ mills (MT2)', () => {
+  const travel: Record<string, [number, number, number]> = { bloq53: [350, 200, 150], bloq43: [250, 162, 150] };
+  const ids = ['richner-bloq53-steel', 'richner-bloq53-standard', 'richner-bloq43-steel', 'richner-bloq43-standard'];
+
+  it('the owner\'s BLOQ 5³ with the steel spindle comes right after the generic mill', () => {
+    expect(listTemplates().map((t) => t.id).slice(0, 5)).toStrictEqual(['generic-mill', ...ids]);
+  });
+
+  it.each(ids)('%s: the published spindle rpm, 8 m/min feed, an envelope within the travel, its source and what to verify', (id) => {
+    const t = listTemplates().find((x) => x.id === id)!;
+    const m = Machine.parse(t.machine);
+    expect(m.maxRpm).toBe(id.endsWith('steel') ? 6000 : 18000);
+    expect(m.maxFeed).toBe(8000);
+    const [tx, ty, tz] = travel[id.split('-')[1]!]!;
+    expect(m.envelope.max.x - m.envelope.min.x).toBeLessThanOrEqual(tx);
+    expect(m.envelope.max.y - m.envelope.min.y).toBeLessThanOrEqual(ty);
+    expect(m.envelope.max.z - m.envelope.min.z).toBeLessThanOrEqual(tz);
+    expect(t.sources.some((s) => s.url.startsWith('https://') && s.url.includes('richner-precision.ch/BLOQ-Mills/'))).toBe(true);
+    expect(t.verify.length).toBeGreaterThan(0);
+    expect(t.verify.join(' ')).toMatch(/\$110/);
+    // not published: stays the generic mill's
+    for (const k of ['minRpm', 'rapidRate', 'accel', 'clearance', 'junctionDeviation'] as const) expect(m[k], k).toBe(MILL[k]);
+  });
+
+  it('BLOQ 5³ steel on the mill example keeps tools, operations and the rotary, and its G-code is runnable', () => {
+    const typed = { ...EXAMPLES.mill(), machine: Machine.parse({ ...millWithRotary(100, 60) }) };
+    const out = applyTemplate(typed, 'richner-bloq53-steel');
+    expect(out.machine.rotary).toStrictEqual(typed.machine.rotary);
+    expect(out.tools).toStrictEqual(typed.tools);
+    expect(out.operations).toStrictEqual(typed.operations);
+
+    const job = applyTemplate(EXAMPLES.mill(), 'richner-bloq53-steel');
+    const program = generate(job).program;
+    expect(Math.max(...program.segments.map((s) => s.rpm))).toBeLessThanOrEqual(6000);
+    const r = runnable(job, analyze(job));
+    expect(r.ok, r.ok ? '' : JSON.stringify(r)).toBe(true);
   });
 });
