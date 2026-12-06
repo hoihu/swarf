@@ -26,6 +26,8 @@ import {
 } from '../src/index.ts';
 import type { JobInput } from '../src/schema.ts';
 import { levels } from '../src/program.ts';
+import { cutting } from '../src/feeds.ts';
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 describe('job diff', () => {
   it('lists added, removed, changed and reordered operations and other changes', () => {
@@ -345,6 +347,74 @@ describe('materials', () => {
     const t = { ...EXAMPLES.mill().tools[0]!, maxDoc: 0.5 };
     expect(cuttingData(t, 'aluminium').doc).toBe(0.5);
     expect(cuttingData({ ...t, maxDoc: undefined }, 'aluminium').doc).toBe(3);
+  });
+
+  describe("the mill's rigidity class", () => {
+    const mill = EXAMPLES.mill();
+    const end = { ...mill.tools.find((t) => t.type === 'endmill')!, maxDoc: undefined, fluteLength: undefined, chipload: undefined };
+    const as = (rigidity?: 'light' | 'standard' | 'rigid') => ({ ...mill.machine, rigidity });
+
+    it("standard, or none, is the table's numbers", () => {
+      for (const m of ['aluminium', 'steel'] as const) {
+        expect(cuttingData(end, m, as('standard'))).toEqual(cuttingData(end, m));
+        expect(cuttingData(end, m, as())).toEqual(cuttingData(end, m));
+      }
+      expect(cuttingData(end, 'aluminium').feed).toBe(round3(MATERIALS.aluminium.mill * end.diameter!));
+      expect(cuttingData(end, 'steel').doc).toBe(round3(MATERIALS.steel.millDoc * end.diameter!));
+    });
+
+    it('light < standard < rigid for chipload and depth of cut', () => {
+      for (const m of ['aluminium', 'steel'] as const) {
+        const [l, s, r] = (['light', 'standard', 'rigid'] as const).map((c) => cuttingData(end, m, as(c)));
+        expect(l!.feed).toBeLessThan(s!.feed);
+        expect(s!.feed).toBeLessThan(r!.feed);
+        expect(l!.doc).toBeLessThan(s!.doc);
+        expect(s!.doc).toBeLessThan(r!.doc);
+        expect(r!.vc).toBe(s!.vc);
+      }
+    });
+
+    it("a tool's own chipload and max depth override the class", () => {
+      const t = { ...end, chipload: 0.02, maxDoc: 1 };
+      for (const c of ['light', 'rigid'] as const) {
+        expect(cuttingData(t, 'aluminium', as(c)).feed).toBe(0.02);
+        expect(cuttingData(t, 'aluminium', as(c)).doc).toBe(1);
+      }
+    });
+
+    it('rigid depth is still capped by the flute length and max depth', () => {
+      const std = cuttingData(end, 'aluminium').doc;
+      expect(cuttingData({ ...end, fluteLength: std }, 'aluminium', as('rigid')).doc).toBe(std);
+      expect(cuttingData({ ...end, maxDoc: std }, 'aluminium', as('rigid')).doc).toBe(std);
+    });
+
+    it("rigid feed is still capped by the machine's max feed", () => {
+      const machine = { ...as('rigid'), maxFeed: 300 };
+      const c = cutting(end, machine, end.diameter!, {}, 'aluminium');
+      expect(c.feed).toBe(300);
+      expect(c.notes.join()).toContain('limited');
+    });
+
+    it('a lathe ignores the class', () => {
+      const lathe = EXAMPLES.lathe();
+      const t = lathe.tools[0]!;
+      expect(cuttingData(t, 'steel', { ...lathe.machine, rigidity: 'rigid' })).toEqual(cuttingData(t, 'steel'));
+    });
+
+    it('old machine JSON without a class reads as standard', () => {
+      const j = Job.parse({ ...mill, machine: { ...mill.machine, rigidity: undefined } });
+      expect(j.machine.rigidity).toBeUndefined();
+      expect(analyze(j).program).toEqual(analyze(mill).program);
+      expect(cuttingData(end, 'steel', j.machine)).toEqual(cuttingData(end, 'steel'));
+    });
+
+    it('a rigid mill takes fewer, faster passes on the same pocket', () => {
+      const ops: OperationInput[] = [{ id: 'op1', type: 'mill_pocket_rect', tool: 1, x: 20, y: 15, w: 30, h: 20, zBottom: -6, zTop: 0 }];
+      const std = withOps('mill', ops, { workMaterial: 'steel' });
+      const rigid = withOps('mill', ops, { workMaterial: 'steel', machine: as('rigid') });
+      expect(codes(rigid)).toEqual(codes(std));
+      expect(seg(rigid, 'op1').moves.length).toBeLessThan(seg(std, 'op1').moves.length);
+    });
   });
 
   it('a stepdown fine in aluminium is too deep in stainless', () => {

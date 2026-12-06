@@ -77,7 +77,7 @@ export function formatJobContext(job: Job): string {
   lines.push('tools:');
   for (const t of job.tools) {
     const size = t.diameter ? ` Ø${t.diameter}` : t.width ? ` ${t.width} mm wide` : '';
-    const c = cuttingData(t, job.workMaterial);
+    const c = cuttingData(t, job.workMaterial, job.machine);
     const feed = t.type === 'endmill' ? `${c.feed} mm/tooth` : t.type === 'threading' ? '' : `${c.feed} mm/rev`;
     const data = [`vc ${c.vc} m/min`, feed, t.type === 'drill' || t.type === 'threading' ? '' : `${c.doc} mm/pass`].filter(Boolean).join(', ');
     lines.push(`  T${t.id} ${t.type}${size}: ${t.name}; ${data}${c.fromTool.vc || c.fromTool.feed || c.fromTool.doc ? ' (partly set on the tool)' : ''}${t.fluteLength ? `; flutes ${t.fluteLength} mm` : ''}${t.functions?.length ? `; switches ${t.functions.join(', ')}` : ''}`);

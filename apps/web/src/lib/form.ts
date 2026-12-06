@@ -348,8 +348,17 @@ export function machineFields(kind: MachineKind, value?: Record<string, unknown>
   }));
   const rotary: Field[] = kind === 'mill' ? [{ key: 'rotary', label: 'Rotary (4th axis)', kind: 'checkbox', required: true, help: ROTARY_HELP }, ...(value?.rotary ? rotaryFields : [])] : [];
   const nose: Field[] = kind === 'mill' ? [{ key: 'spindleNose', label: 'Spindle nose Ø', unit: 'mm', kind: 'number', required: false, help: 'Optional: checked above each tool (or its holder) against clamps and the material.' }] : [];
-  return [...fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', 'functions', 'controller', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true })), ...nose, ...travel, ...rotary];
+  const base = fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', 'functions', 'controller', 'rigidity', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true }));
+  // the mill's stiffness beside its other limits; standard is the key left out, as in older jobs
+  if (kind === 'mill') base.splice(base.findIndex((f) => f.key === 'maxFeed') + 1, 0, rigidityField(value?.rigidity));
+  return [...base, ...nose, ...travel, ...rotary];
 }
+
+const RIGIDITY_CHOICES = [{ label: 'Light', value: 'light' }, { label: 'Standard', value: undefined }, { label: 'Rigid', value: 'rigid' }];
+const rigidityField = (v: unknown): Field => ({
+  key: 'rigidity', label: 'Rigidity', kind: 'choice', required: false, choices: RIGIDITY_CHOICES, chosen: v === 'light' ? 0 : v === 'rigid' ? 2 : 1,
+  help: "Scales the table's chip load and depth per pass: light ×0.7 / ×0.6 (a router-like frame), rigid ×1.2 / ×1.4 (a stiff cast frame, once it has cut well).",
+});
 
 /** The machine as the form shows it. */
 export function machineValue(m: Machine): Record<string, unknown> {

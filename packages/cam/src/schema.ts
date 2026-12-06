@@ -105,6 +105,8 @@ export const Machine = z.object({
   junctionDeviation: pos.default(0.01),
   /** Runs of short lines that lie on a circle within this (mm) are written as G2/G3 arcs (XY on the mill, ZX on the lathe); 0 = never. */
   arcTolerance: z.number().min(0).max(0.1).default(0.005),
+  /** Mill: how stiff the machine is; scales the material table's chipload and depth per pass (feeds.ts). Absent: standard. */
+  rigidity: z.enum(['light', 'standard', 'rigid']).optional(),
   /** Mill: the spindle nose, above the tool holder; checked like the holder (absent: not checked). */
   spindleNose: z.object({ diameter: pos }).optional(),
   /** Mill: a rotary 4th axis (absent: 3 axes). */

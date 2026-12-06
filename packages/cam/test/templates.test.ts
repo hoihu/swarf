@@ -125,6 +125,9 @@ describe('machine templates: the Richner BLOQ mills (MT2)', () => {
     expect(t.sources.some((s) => s.url.startsWith('https://') && s.url.includes('richner-precision.ch/BLOQ-Mills/'))).toBe(true);
     expect(t.verify.length).toBeGreaterThan(0);
     expect(t.verify.join(' ')).toMatch(/\$110/);
+    // standard until it has cut: rigid is the user's to choose, and the verify list says why
+    expect(m.rigidity).toBeUndefined();
+    expect(t.verify.join(' ')).toMatch(/Rigidity stays Standard/);
     // not published: stays the generic mill's
     for (const k of ['minRpm', 'rapidRate', 'accel', 'clearance', 'junctionDeviation'] as const) expect(m[k], k).toBe(MILL[k]);
   });

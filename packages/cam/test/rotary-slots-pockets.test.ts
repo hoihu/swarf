@@ -144,4 +144,13 @@ describe('review: a rotary held by its motor', () => {
     off.machine = { ...off.machine, rotary: { ...off.machine.rotary!, holding: 'clamp' } };
     expect(reviewJob(off, analyze(off)).map((n) => n.code)).not.toContain('ROTARY_HELD_BY_MOTOR');
   });
+
+  it('a stiff mill does not loosen it: a cut past one standard pass gets the note on a Rigid mill too', () => {
+    // 3.5 mm deep: past the standard 3 mm pass, inside the Rigid 4.2 mm one
+    const job = withOp(shaft(), op({ id: 'p', type: 'mill_pocket_rect', tool: 2, x: 30, y: 2, w: 16, h: 8, zBottom: 6.5 }));
+    for (const rigidity of ['standard', 'rigid'] as const) {
+      const j = { ...job, machine: { ...job.machine, rigidity } };
+      expect(reviewJob(j, analyze(j)).map((n) => n.code), rigidity).toContain('ROTARY_HELD_BY_MOTOR');
+    }
+  });
 });

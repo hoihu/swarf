@@ -95,7 +95,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   on every edit and while scrubbing.
 - **Materials** (`cam/src/materials.ts`, `feeds.ts`): a small table of conservative hobby-machine
   cutting data per workpiece material and kind of cut, for HSS and carbide; `cuttingData(tool,
-  material)` fills in what the tool does not set, `cutting()` turns it into rpm and mm/min for an
+  material, machine)` fills in what the tool does not set (a mill's `rigidity` class, light /
+  standard / rigid, scales the table's chipload and depth per pass; standard and the lathe are
+  the table as it is), `cutting()` turns it into rpm and mm/min for an
   operation (no G96/G95: the speed is set for the largest diameter the operation cuts; kept under
   the spindle's and the chuck's maximum).
 - **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging;

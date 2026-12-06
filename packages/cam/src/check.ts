@@ -42,7 +42,7 @@ const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p
  * `part`: 2 for program 2 of a measured finish, which starts from what program 1 leaves.
  */
 export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls?: boolean; aligned?: Aligned; part?: 1 | 2 } = {}): { material: LatheMaterial | MillMaterial | RotaryMaterial | null; diagnostics: Diagnostic[] } {
-  const docOf = (tool: Tool) => cuttingData(tool, job.workMaterial).doc;
+  const docOf = (tool: Tool) => cuttingData(tool, job.workMaterial, job.machine).doc;
   const diagnostics: Diagnostic[] = [];
   const lathe = program.kind === 'lathe';
   /** Operations that take a small bite over the depth of the flutes (adaptive clearing). */
