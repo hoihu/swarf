@@ -5,6 +5,7 @@
  * bypass the buffer. Transport-agnostic: Web Serial in the app, a fake controller in tests.
  */
 import { ALARMS, ERRORS, classify, type Incoming, type MachineState, type ProbeResult, type Status, type Wco } from './status.ts';
+import { axesLine, settingLine } from './readback.ts';
 
 export interface Transport {
   write(data: string): Promise<void>;
@@ -435,10 +436,10 @@ export class Streamer {
         const opt = /^\[OPT:[^,]*,(\d+),(\d+)/.exec(m.text);
         if (opt) this.setRxBuffer(Number(opt[2]));
         // grblHAL's $I also says its axes: [AXS:count:letters]
-        const axs = /^\[AXS:\d+:([A-Z]+)\]$/.exec(m.text);
-        if (axs) this.axes = axs[1]!;
-        const set = /^\$(\d+)=(-?\d+(?:\.\d+)?)$/.exec(m.text);
-        if (set) this.settings.set(Number(set[1]), Number(set[2]));
+        const axs = axesLine(m.text);
+        if (axs) this.axes = axs;
+        const set = settingLine(m.text);
+        if (set) this.settings.set(...set);
         return;
       }
     }

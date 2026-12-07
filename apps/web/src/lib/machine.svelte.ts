@@ -4,7 +4,7 @@
  */
 import { Recorder, recorded } from './record.ts';
 import type { Runnable } from '@swarf/cam';
-import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, type JobState, type ProbeResult, type Reply, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
+import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, readController, type ControllerReadout, type JobState, type ProbeResult, type Reply, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
 import { simWorld } from './simworld.ts';
 import type { SetupName } from './sim/setups.ts';
 import { store } from './store.svelte.ts';
@@ -48,6 +48,8 @@ class Machine {
   /** Why the link is lost, when it is ncSender's. */
   lostWhy = $state('');
   #s: Streamer | Awaited<ReturnType<typeof openNcSender>> | null = null;
+  /** The ncSender client while connected through it (to read the controller's settings). */
+  #nc: NcSender | null = null;
   /** The simulated controller, while it is the one connected. */
   #sim: SimGrbl | null = null;
   /** What holds the block on the simulated mill's table (sim/setups.ts). */
@@ -104,6 +106,7 @@ class Machine {
           throw e;
         }
         this.ncsender = true;
+        this.#nc = client;
         this.label = this.#s.label;
       } else if (how === 'sim') {
         // work zero somewhere in the travel, the tool waiting above the work
@@ -215,6 +218,17 @@ class Machine {
     }
   }
 
+  /**
+   * The controller's settings and axes, only read: `$I` and `$$` over USB or the network (when it
+   * is idle), two GETs of what ncSender read at its connect.
+   */
+  async readController(): Promise<ControllerReadout> {
+    if (this.#nc) return this.#nc.readController();
+    if (!(this.#s instanceof Streamer)) throw new Error('Not connected.');
+    if (this.status?.state !== 'Idle' || this.job === 'running' || this.job === 'paused' || this.job === 'waiting') throw new Error('The controller must be idle to be asked for its settings.');
+    return readController(this.#s);
+  }
+
   /** Put another way of holding the block on the simulated table. */
   setSimSetup(v: SetupName): void {
     simWorld.setup = v;
@@ -233,6 +247,7 @@ class Machine {
     this.record.ev('disconnected');
     await this.#s?.close();
     this.#s = null;
+    this.#nc = null;
     this.#sim = null;
     this.connected = false;
     this.simulated = false;

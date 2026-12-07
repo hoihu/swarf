@@ -26,6 +26,22 @@ const runningState = () => ({
   jobLoaded: { filename: 'part.nc', currentLine: 2, totalLines: 3, status: 'running', isTemporary: true },
 });
 
+/** /api/firmware as ncSender caches it from $I and $$ at connect (FirmwareData, cut down). */
+const FIRMWARE = {
+  version: '1.0',
+  firmwareVersion: '1.1f.20240928:',
+  timestamp: '2026-12-07T08:00:00.0000000Z',
+  board: 'SuperLongBoard Ext',
+  groups: {},
+  settings: {
+    '30': { id: 30, name: 'Maximum spindle speed', unit: 'RPM', dataType: 6, value: '6000.000' },
+    '110': { id: 110, name: 'X-axis maximum rate', unit: 'mm/min', dataType: 6, value: '8000.000' },
+    '112': { id: 112, name: 'Z-axis maximum rate', unit: 'mm/min', dataType: 6, value: '5000' },
+    '341': { id: 341, name: 'Tool change mode', dataType: 3, value: '' },
+    '481': { id: 481, name: 'Autoreport interval', dataType: 7 },
+  },
+};
+
 /** Only the ncSender endpoints the client uses, with JobManager's refusals. */
 class MockNcSender {
   requests: { method: string; path: string; body?: unknown }[] = [];
@@ -82,6 +98,8 @@ class MockNcSender {
         return send(200, { isConnected: this.cncConnected, status: this.cncConnected ? 'connected' : 'disconnected' });
       case 'GET /api/server-state':
         return send(200, this.state);
+      case 'GET /api/firmware':
+        return send(200, FIRMWARE);
       case 'GET /api/gcode-job/status':
         return send(200, { jobLoaded: !!this.loaded, job: this.loaded ? { filename: this.loaded.filename, status: this.jobStatus } : null });
       case 'POST /api/gcode-files/load-temp': {
@@ -263,5 +281,16 @@ describe('NcSender (ncSender REST client)', () => {
     expect(mock.requests.at(-1)).toEqual({ method: 'POST', path: '/api/send-command', body: { command: '$X' } });
     mock.commandError = 'Machine is in alarm state';
     await expect(client.sendCommand('G0 X1')).rejects.toThrow('ncSender refused: Machine is in alarm state');
+  });
+
+  it('reads the controller settings with two GETs: no refresh, no command, nothing posted', async () => {
+    const { client } = await setup();
+    mock.state = { ...runningState(), machineState: { ...runningState().machineState, axes: 'XYZA', axisCount: 4 } };
+    const r = await client.readController();
+    expect([...r.settings]).toEqual([[30, 6000], [110, 8000], [112, 5000]]);
+    expect(r).toMatchObject({ axes: 'XYZA', version: '1.1f.20240928:', readAt: '2026-12-07T08:00:00.0000000Z' });
+    expect(mock.paths()).toEqual(['GET /api/firmware', 'GET /api/server-state']);
+    mock.state = runningState();
+    expect((await client.readController()).axes).toBeNull();
   });
 });

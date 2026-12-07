@@ -8,6 +8,7 @@
  */
 import type { MachineState, Status } from './status.ts';
 import type { JobState } from './streamer.ts';
+import type { ControllerReadout } from './readback.ts';
 
 const DEFAULT_PORT = 8090;
 
@@ -42,8 +43,17 @@ interface WireState {
     WPos?: string;
     FS?: number[];
     Bf?: number[];
+    /** From $I's [AXS:..]. */
+    axes?: string | null;
   };
   jobLoaded?: WireJob | null;
+}
+
+/** GET /api/firmware (ncSender FirmwareData): the settings by id, as text. */
+interface WireFirmware {
+  firmwareVersion?: string | null;
+  timestamp?: string | null;
+  settings?: Record<string, { value?: string | null } | null>;
 }
 
 const KNOWN: MachineState[] = ['Idle', 'Run', 'Hold', 'Jog', 'Alarm', 'Door', 'Check', 'Home', 'Sleep', 'Tool'];
@@ -184,6 +194,23 @@ export class NcSender {
     if (j && Number.isFinite(j.currentLine)) poll.line = j.currentLine;
     if (j && Number.isFinite(j.totalLines)) poll.total = j.totalLines;
     return poll;
+  }
+
+  /**
+   * The controller's settings and axes as ncSender read them (`$I` and `$$`, when it connected
+   * to the controller): two GETs. Not /api/firmware?refresh, which would have ncSender query the
+   * controller again (with $ES/$EG/$ESH as well) in the middle of whatever it is doing.
+   */
+  async readController(): Promise<ControllerReadout> {
+    const fw = (await this.#request('GET', '/api/firmware')) as WireFirmware | undefined;
+    const st = (await this.#request('GET', '/api/server-state')) as WireState | undefined;
+    const settings = new Map<number, number>();
+    for (const [id, s] of Object.entries(fw?.settings ?? {})) {
+      const v = s?.value?.trim() ? Number(s.value) : NaN;
+      if (/^\d+$/.test(id) && Number.isFinite(v)) settings.set(Number(id), v);
+    }
+    const axes = st?.machineState?.axes;
+    return { settings, axes: axes && /^[A-Z]+$/.test(axes) ? axes : null, version: fw?.firmwareVersion ?? undefined, readAt: fw?.timestamp ?? undefined };
   }
 
   #needConnected(): void {
