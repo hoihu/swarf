@@ -30,7 +30,7 @@
   let pane = $state<'left' | 'view' | 'right'>('view');
   const mst = $derived(machine.status?.state ?? '');
   const machineSays = $derived(
-    !machine.connected ? '' : machine.job === 'running' ? 'running' : machine.job === 'waiting' ? 'tool change' : machine.job === 'paused' ? 'held' : mst === 'Alarm' ? 'alarm' : mst.toLowerCase(),
+    !machine.connected ? '' : machine.job === 'running' ? 'running' : machine.job === 'waiting' ? 'tool change' : machine.atStop ? 'first-run stop' : machine.job === 'paused' ? 'held' : mst === 'Alarm' ? 'alarm' : mst.toLowerCase(),
   );
 
   const errors = $derived(errorsOf(store.analysis.diagnostics).length);

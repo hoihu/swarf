@@ -4,8 +4,8 @@
  * far each must reach, the operations with speeds and times. All from the job and its analysis.
  */
 import { alignmentLines } from './align.ts';
-import { fixed } from './emit.ts';
-import { withIds } from './generate.ts';
+import { fixed, type Emitted } from './emit.ts';
+import { opLabel, withIds } from './generate.ts';
 import { TURNS } from './setups.ts';
 import type { Analysis } from './check.ts';
 import { MATERIALS } from './materials.ts';
@@ -85,6 +85,59 @@ export function toolSummary(t: Tool): string {
   if (t.fluteLength) parts.push(t.type === 'boring' || (t.type === 'threading' && t.internal) ? `reach ${fixed(t.fluteLength, 1)}` : `flutes ${fixed(t.fluteLength, 1)} long`);
   if (t.toolMaterial) parts.push(t.toolMaterial === 'hss' ? 'HSS' : 'carbide');
   return parts.join(', ');
+}
+
+/** Where a first run waits: after the 0-based line `line`, before the operation's first cut; `text` says what comes next. */
+export interface FirstRunStop {
+  line: number;
+  opId: string;
+  text: string;
+}
+
+/**
+ * The stops of a first run of `emitted` (the G-code of `program`, e.g. a Runnable): for each
+ * operation (and each change of tool within one), the line just before its first feed, with what
+ * comes next in the job's own words: the generated label (never a typed one) and the tool as the
+ * table has it, and on a rotary the angle A stands at, as the controller shows it.
+ */
+export function firstRunStops(job: Job, program: Program, emitted: Pick<Emitted, 'text' | 'lineOfMove'>): FirstRunStop[] {
+  // which lines feed (G1/G2/G3/G33, the motion word modal)
+  let motion = 0;
+  const feeds = emitted.text.split('\n').map((raw) => {
+    const words = raw.replace(/\([^)]*\)|;.*$/g, '').toUpperCase().split(/\s+/);
+    for (const w of words) {
+      const g = /^G0*(\d+)$/.exec(w);
+      if (g && [0, 1, 2, 3, 33].includes(Number(g[1]))) motion = Number(g[1]);
+    }
+    return motion !== 0 && words.some((w) => /^[XYZ]/.test(w));
+  });
+  const ops = withIds(job.operations);
+  const rot = rotaryOf(job) ? job.machine.rotary : undefined;
+  const out: FirstRunStop[] = [];
+  let group = '';
+  let pending = false;
+  let before = -1;
+  for (const { seg, index, a, move } of walk(program)) {
+    const s = program.segments[seg]!;
+    const line = emitted.lineOfMove[index] ?? -1;
+    if (`${s.opId}|${s.tool}` !== group) {
+      group = `${s.opId}|${s.tool}`;
+      pending = true;
+    }
+    if (line < 0) continue;
+    if (pending && move.type !== 'rapid') {
+      pending = false;
+      // (a cut that went out in pieces: its line is its last piece's)
+      let first = before + 1;
+      while (first < line && !feeds[first]) first++;
+      const op = ops.find((o) => o.id === s.opId);
+      const t = toolOf(job, s.tool);
+      const A = rot ? `, ${rot.letter}${fixed(rot.positive === 'top-to-front' ? -a : a, 3)}°` : '';
+      out.push({ line: first - 1, opId: s.opId, text: `Next: ${s.opId} ${op ? opLabel({ ...op, label: undefined }) : ''}, T${s.tool} ${t ? toolSummary(t) : ''}${A}` });
+    }
+    before = line;
+  }
+  return out;
 }
 
 /** The cutting moves as polylines (arcs as short lines), for a drawing of the job. */

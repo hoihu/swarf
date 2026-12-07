@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { TURNS, resumeFrom, runnable, setupList, switchSetup, toolOf, walk, type Job } from '@swarf/cam';
+  import { TURNS, firstRunStops, resumeFrom, runnable, setupList, switchSetup, toolOf, walk, type Job } from '@swarf/cam';
   import JogPanel from './JogPanel.svelte';
   import ControllerCompare from './ControllerCompare.svelte';
   import Section from './Section.svelte';
@@ -14,6 +14,8 @@
   import { rotaryGate } from './rotarygate.ts';
 
   let mdi = $state('');
+  /** Run the next program as a first run: a stop before each operation's first cut, rapids at 25 %. */
+  let firstRun = $state(false);
   let savingLog = $state(false);
   async function saveLog(): Promise<void> {
     savingLog = true;
@@ -146,6 +148,7 @@
       (resume && from ? `Run "${store.job.name}" from ${from.opId} (${from.label}) on?\n\nEverything before it is taken as done: the checks assume that material is gone.\n\n` : `Run "${store.job.name}" on the machine?\n\n`) +
         `Check first:\n• work zero set where the job has it${resume ? ' (still: a reset keeps it, a power cycle without homing does not)' : ''}\n• ${first ? `T${first.id} (${first.name})` : 'the first tool'} loaded and its Z touched off\n• clamps and everything else clear of the path${store.job.obstacles.length ? '' : ' (the job knows of no obstacles: nothing is checked against clamps)'}\n• a hand on the emergency stop\n\n` +
         `${lathe ? 'The tool first goes along Z, away from the chuck, then out in X.' : 'The tool first rises straight up to the travel height, then goes to X0 Y0.'} The program waits at every later tool change.` +
+        (firstRun && !machine.ncsender ? '\n\nFirst run: rapids at 25 %, and a stop before the first cut of every operation; Go on continues.' : '') +
         (warnings ? `\n\nThe checks have ${warnings} warning${warnings > 1 ? 's' : ''}.` : ''),
     );
     if (!ok) return;
@@ -156,8 +159,9 @@
     simWorld.crashes = [];
     // the user has just said so: the zero is right for the tool the program starts with
     if (first) tooling.setActive(first.id);
+    const stops = firstRun && !machine.ncsender ? firstRunStops(store.job, program, run) : null;
     if (!resume) {
-      await machine.run(run, true);
+      await machine.run(run, true, null, stops);
       return;
     }
     // the rest of the program; its lines numbered as in the whole one, for the G-code tab and the preview
@@ -175,7 +179,7 @@
       if (map[i] === undefined) map[i] = cur;
       else cur = map[i]!;
     }
-    await machine.run(run, true, map);
+    await machine.run(run, true, map, stops);
   }
 
   async function resumeProgram(): Promise<void> {
@@ -312,13 +316,17 @@
   {/if}
   <div class="row">
     <button class="btn pri" onclick={start} disabled={!canStart} title={errors ? 'The job has errors' : noAxis ? noAxis.message : st !== 'Idle' ? 'The controller must be idle' : ''}>{resume ? `Run from ${startAt}` : 'Run program'}</button>
-    {#if machine.job === 'paused' || waiting}
+    <label class="small" title={machine.ncsender ? '' : 'Rapids at 25 % and a stop before the first cut of every operation'}><input type="checkbox" bind:checked={firstRun} disabled={machine.ncsender || busy || waiting} /> First run</label>
+    {#if machine.atStop}
+      <button class="btn pri" onclick={() => machine.go()} disabled={st !== 'Idle'}>Go on</button>
+    {:else if machine.job === 'paused' || waiting}
       <button class="btn" class:pri={waiting && tooling.pending === null} onclick={resumeProgram} disabled={waiting && st !== 'Idle'}>Resume</button>
     {:else}
       <button class="btn" onclick={() => machine.hold()} disabled={!busy}>Hold</button>
     {/if}
     <button class="btn danger" onclick={() => machine.stop()} title="Nothing more is sent, motion is held, then the controller is reset: spindle off. Not an emergency stop.">Stop</button>
   </div>
+  {#if machine.ncsender}<p class="muted small">First run is not offered through ncSender: swarf cannot hold its stream between lines.</p>{/if}
   {#if noAxis}<p class="diag error">{noAxis.message}</p>{/if}
   {#if machine.lost && machine.ncsender}<p class="diag error">{machine.lostWhy} Hold and Stop are still tried through ncSender; if the machine is moving and they do not get through, use ncSender's screen or the machine's emergency stop.</p>
   {:else if machine.lost}<p class="diag error">The controller does not answer (cable, power, network?). Nothing can be stopped from here: if the machine is moving, use its emergency stop.</p>{/if}

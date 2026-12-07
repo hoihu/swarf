@@ -25,7 +25,7 @@ export { profileFromDrawing } from './importers/lathe.ts';
 export { MATERIALS, MaterialId, defaultToolMaterial } from './materials.ts';
 export { textStrokes } from './font.ts';
 export { jobFile, openJobFile, libraryFile, openLibraryFile, keepTool, dropTool, takeTool, inLibrary, Library } from './jobfile.ts';
-export { setupSheet, cutLines, toolSummary } from './sheet.ts';
+export { setupSheet, cutLines, toolSummary, firstRunStops, type FirstRunStop } from './sheet.ts';
 export { alignProgram, alignmentLines, isAligned, surfaceAt } from './align.ts';
 export { reviewJob } from './review.ts';
 export { adaptivePlans } from './ops/adaptive.ts';
