@@ -110,6 +110,20 @@ describe('the rigidity in Machine settings', () => {
   });
 });
 
+describe('the spindle power in Machine settings', () => {
+  it('kW, base rpm and constant torque on the mill only, after the rigidity; no kW is no power', () => {
+    const job = EXAMPLES.mill();
+    const keys = machineFields('mill').map((f) => f.key);
+    expect(keys.slice(keys.indexOf('rigidity') + 1, keys.indexOf('rigidity') + 4)).toEqual(['spindlePower.kw', 'spindlePower.baseRpm', 'spindlePower.constantTorque']);
+    expect(machineFields('lathe').map((f) => f.key).filter((k) => k.startsWith('spindlePower'))).toEqual([]);
+    expect(edit(job, 'spindlePower.kw', 1).machine.spindlePower).toEqual({ kw: 1, constantTorque: false });
+    const typed = Machine.parse(machineFrom({ ...machineValue(job.machine), 'spindlePower.kw': 1, 'spindlePower.baseRpm': 3000, 'spindlePower.constantTorque': true }, job.machine));
+    expect(typed.spindlePower).toEqual({ kw: 1, baseRpm: 3000, constantTorque: true });
+    expect(Machine.parse(machineFrom(machineValue(typed), typed)).spindlePower).toEqual(typed.spindlePower);
+    expect(Machine.parse(machineFrom(machineValue(job.machine), job.machine)).spindlePower).toBeUndefined();
+  });
+});
+
 describe('Machine settings: start from a template', () => {
   it('lists templates on a mill only', () => {
     expect(templatesFor('mill').map((t) => t.id)).toContain('generic-mill');

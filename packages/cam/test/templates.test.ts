@@ -128,6 +128,9 @@ describe('machine templates: the Richner BLOQ mills (MT2)', () => {
     // standard until it has cut: rigid is the user's to choose, and the verify list says why
     expect(m.rigidity).toBeUndefined();
     expect(t.verify.join(' ')).toMatch(/Rigidity stays Standard/);
+    // the published power; the base rpm is not published, so it is left out and to verify
+    expect(m.spindlePower).toEqual(id.endsWith('steel') ? { kw: 1, constantTorque: true } : { kw: 1.5, constantTorque: false });
+    expect(t.verify.join(' ')).toMatch(/base rpm/i);
     // not published: stays the generic mill's
     for (const k of ['minRpm', 'rapidRate', 'accel', 'clearance', 'junctionDeviation'] as const) expect(m[k], k).toBe(MILL[k]);
   });

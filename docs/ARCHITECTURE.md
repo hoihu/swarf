@@ -93,7 +93,8 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   standard / rigid, scales the table's chipload and depth per pass; standard and the lathe are
   the table as it is), `cutting()` turns it into rpm and mm/min for an
   operation (no G96/G95: the speed is set for the largest diameter the operation cuts; kept under
-  the spindle's and the chuck's maximum).
+  the spindle's and the chuck's maximum; last, a mill's `spindlePower` lowers the feed, never the
+  rpm or depth, to what the spindle gives at that rpm for a full slot, with a note).
 - **Checks** (`cam/src/check.ts`): travel, chuck (its size, a warning when it is a guess, and its rated rpm), rapids into material, depth of cut, plunging;
   on a rotary job the rotary's chuck (`ROTARY_CHUCK`: the tool, a cylinder from its tip up,
   inside the chuck's cylinder on any move; `TAILSTOCK` the same for the tailstock's centre and
