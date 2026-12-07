@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { reviewJob } from '@swarf/cam';
   import { Agent, DEMO_FALLBACK, HARNESSES, DEMO_SCRIPTS, ScriptedProvider, apiProblem, apiProvider, formatDiagnostics, formatJobContext, type AgentEvent, type ChatEvent, type HarnessId, type Provider } from '@swarf/agent';
-  import { diffJobs, isEmptyDiff, type Job, type JobDiff } from '@swarf/cam';
+  import { diffJobs, isEmptyDiff, scoreJob, scoreRows, type Analysis, type Job, type JobDiff, type ScoreRow } from '@swarf/cam';
   import { store } from './store.svelte.ts';
   import { bridge } from './bridge.svelte.ts';
   import { miniMarkdown } from './markdown.ts';
@@ -25,17 +25,19 @@
     /** Pictures sent with a user message (data URLs). */
     pictures?: string[];
     /** What the turn changed, to keep or revert. */
-    review?: { before: Job; after: Job; diff: JobDiff; state: 'open' | 'kept' | 'reverted' };
+    review?: { before: Job; after: Job; diff: JobDiff; score: ScoreRow[]; state: 'open' | 'kept' | 'reverted' };
   }
 
   /** After a turn: show what changed. Earlier open reviews count as kept. */
-  function review(cur: Item, before: Job): void {
+  function review(cur: Item, before: Job, was: Analysis): void {
     if (store.epoch !== epoch) return;
     const after = $state.snapshot(store.job) as Job;
     const diff = diffJobs(before, after);
     if (isEmptyDiff(diff)) return;
     for (const it of items) if (it.review?.state === 'open') it.review.state = 'kept';
-    cur.review = { before, after, diff, state: 'open' };
+    // (both analyses are the ones already worked out: the one from the turn's start, and the store's)
+    const score = scoreRows(scoreJob(before, was), scoreJob(after, store.analysis));
+    cur.review = { before, after, diff, score, state: 'open' };
   }
 
   function revert(it: Item): void {
@@ -157,6 +159,7 @@
     }
     const before = JSON.stringify(store.job);
     const beforeJob = $state.snapshot(store.job) as Job;
+    const beforeAnalysis = store.analysis;
     epoch = store.epoch;
     store.checkpoint();
     const sent = pictures.map((p) => ({ data: p.data, mimeType: p.mimeType }));
@@ -176,7 +179,7 @@
         bridge.pictures = [];
         busy = false;
         if (store.epoch === epoch && JSON.stringify(store.job) === before) store.history = store.history.slice(0, -1);
-        review(cur, beforeJob);
+        review(cur, beforeJob, beforeAnalysis);
         void scroll();
       }
       return;
@@ -218,7 +221,7 @@
       controller = null;
       // nothing changed: no undo point needed
       if (store.epoch === epoch && JSON.stringify(store.job) === before) store.history = store.history.slice(0, -1);
-      review(cur, beforeJob);
+      review(cur, beforeJob, beforeAnalysis);
       void scroll();
     }
   }
@@ -375,6 +378,9 @@ ${formatDiagnostics(store.ready.ok ? [] : store.ready.errors)}`;
                 {#if r.diff.reordered}<li class="chg">Reordered the operations</li>{/if}
                 {#each r.diff.other as o (o)}<li class="chg">Changed {o}</li>{/each}
               </ul>
+              {#if r.score.length}
+                <p class="score">{#each r.score as s, k (s.what)}{k ? ' · ' : ''}{s.what} {s.before} → {s.after} ({s.delta}){/each}</p>
+              {/if}
               {#if r.state === 'open'}
                 <div class="options">
                   <button class="btn" onclick={() => (r.state = 'kept')}>Keep</button>
@@ -456,6 +462,7 @@ ${formatDiagnostics(store.ready.ok ? [] : store.ready.errors)}`;
   .options { display: flex; flex-wrap: wrap; gap: 6px; }
   .review { margin-top: 8px; border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
   .review.done { opacity: 0.7; }
+  .review .score { margin: 0 0 6px; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .review .rh { margin: 0 0 4px; font-weight: 700; font-size: 12.5px; }
   .review ul { list-style: none; margin: 0 0 6px; padding: 0; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; }
   .review li::before { display: inline-block; width: 14px; font-weight: 700; }

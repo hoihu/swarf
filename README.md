@@ -220,7 +220,9 @@ a touching or camera routine moves the machine (`apps/web/src/lib/jog.ts`,
 `scripts/check-jog.cjs`).
 
 After every assistant turn the chat shows what changed (operations added, changed, removed) with
-**Keep** and **Revert this turn**.
+**Keep** and **Revert this turn**, and the numbers that moved, before → after: planned time, tool
+changes (the setup sheet's count, the first tool included), errors, warnings and notes
+(`scoreJob` in `packages/cam/src/diff.ts`; display only).
 
 No machine at hand: **Connect a simulated mill/lathe** runs a pretend grblHAL in the browser that
 moves in real time, reports MPos and WCO, spindle and probe input, and jogs (`packages/grbl/src/sim.ts`). It can also be built with a rotary fourth axis A (reported beside X Y Z, turning at its own rate, never wrapping at 360°; a rotary job's program streams through it; the app connects it when the job's machine has a rotary); with three axes it refuses a line with an A word. The feed override (10–200 %) and the rapid override (100, 50 or 25 %) slow it down as they would a real one; **The simulator runs** (beside it, also while a program runs) makes it 2 to 20 times as fast as real time, to see a long program through. On
