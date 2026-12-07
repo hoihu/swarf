@@ -135,6 +135,19 @@ their answers not seen here. The browser needs swarf over http, not https, and n
 other pages to call it (CORS). ncSender has no
 authentication: anyone on the network can start or stop a job through it.
 
+**Controller settings → Compare with controller** (mill jobs) sets Machine settings beside what
+the controller says about itself, and only reads: over USB or the network it asks `$I` and `$$`
+(when the controller is idle and no job is under way); through ncSender it GETs `/api/firmware`
+and `/api/server-state`, the settings and axes ncSender read when it connected to the controller
+(never `?refresh`, which has ncSender query the controller again). One row per setting: the X/Y/Z
+max rates `$110`–`$112` against the rapid rate, acceleration `$120`–`$122`, travel `$130`–`$132`
+against the envelope's size, spindle `$30`/`$31` against max/min rpm, and the axes (A in `[AXS:..]`
+iff the profile has a rotary), each a match, a difference or missing. A max feed above an axis's
+max rate or a max rpm above `$30` is an error; an envelope larger than the travel, a min rpm below
+`$31`, a different rapid rate or a rotary with no A a warning; the rest a note
+(`packages/cam/src/controller.ts`, `packages/grbl/src/readback.ts`). Nothing is written to the
+profile or the controller; the comparison does not block Run.
+
 - **Tool changes.** The way to the tool-change position (straight up to a travel height above
   the rapids and above every known obstacle, then to X0 Y0; on the lathe along Z away from the
   chuck, then out) is part of the program: checked and shown like every other move. There the

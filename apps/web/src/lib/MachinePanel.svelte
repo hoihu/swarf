@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { TURNS, resumeFrom, runnable, setupList, switchSetup, toolOf, walk, type Job } from '@swarf/cam';
   import JogPanel from './JogPanel.svelte';
+  import ControllerCompare from './ControllerCompare.svelte';
   import Section from './Section.svelte';
   import { download } from './files.svelte.ts';
   import { tooling } from './tooling.svelte.ts';
@@ -356,6 +357,11 @@
   {#if !machine.ncsender}
   <Section id="jog" title="Move by hand" open>
     <JogPanel />
+  </Section>
+  {/if}
+  {#if store.job.machine.kind === 'mill'}
+  <Section id="controller" title="Controller settings">
+    <ControllerCompare disabled={!machine.ncsender && (busy || waiting || st !== 'Idle')} />
   </Section>
   {/if}
   <Section id="console" title="Console" status={st === 'Alarm' ? 'alarm: unlock or home' : ''} tone={st === 'Alarm' ? 'err' : ''} force={st === 'Alarm'}>
