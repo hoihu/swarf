@@ -4,7 +4,7 @@
  */
 import { Recorder, recorded } from './record.ts';
 import type { FirstRunStop, Runnable } from '@swarf/cam';
-import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, readController, type ControllerReadout, type JobState, type ProbeResult, type Reply, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
+import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, readController, type ControllerReadout, type JobState, type ProbeResult, type Reply, type RunSample, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
 import { simWorld } from './simworld.ts';
 import type { SetupName } from './sim/setups.ts';
 import { store } from './store.svelte.ts';
@@ -74,6 +74,8 @@ class Machine {
   settings = $state.raw<ReadonlyMap<number, number>>(new Map());
   /** A first run waits at a stop before an operation's first cut: what comes next ('' when not). */
   atStop = $state('');
+  /** The last run as the streamer saw it, once it has ended (for its diary); null while it runs, through ncSender, or before any run. */
+  diary = $state.raw<RunSample[] | null>(null);
 
   #log(l: ConsoleLine): void {
     this.console = [...this.console.slice(-199), l];
@@ -192,6 +194,7 @@ class Machine {
       job: (state: JobState, message?: string) => {
         this.record.ev(`program: ${state}${message ? ` (${message})` : ''}`);
         this.job = state;
+        if ((state === 'done' || state === 'stopped' || state === 'failed') && this.#s instanceof Streamer) this.diary = [...this.#s.diary];
         this.atStop = state === 'paused' && this.#s instanceof Streamer ? (this.#s.atStop?.text ?? '') : '';
         if (message) {
           this.message = message;
@@ -289,6 +292,7 @@ class Machine {
     try {
       this.acked = 0;
       this.line = -1;
+      this.diary = null;
       this.#lineMap = lineMap;
       this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}${firstRun ? `, first run (${firstRun.length} stops, rapids 25 %)` : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
       if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded, ...(firstRun && { firstRun }) });

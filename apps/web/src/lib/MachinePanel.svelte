@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { TURNS, firstRunStops, resumeFrom, runnable, setupList, switchSetup, toolOf, walk, type Job } from '@swarf/cam';
+  import { TURNS, firstRunStops, resumeFrom, runReport, runnable, setupList, switchSetup, toolOf, walk, type Job, type Program, type Runnable } from '@swarf/cam';
   import JogPanel from './JogPanel.svelte';
   import ControllerCompare from './ControllerCompare.svelte';
   import Section from './Section.svelte';
@@ -12,10 +12,14 @@
   import { toolAtLine } from './inspindle.ts';
   import { SETUPS, type SetupName } from './sim/setups.ts';
   import { rotaryGate } from './rotarygate.ts';
+  import { minutes } from './ops.ts';
 
   let mdi = $state('');
   /** Run the next program as a first run: a stop before each operation's first cut, rapids at 25 %. */
   let firstRun = $state(false);
+  /** What the last run started was run from, for its diary (taken when Run is pressed). */
+  let ran = $state.raw<{ job: Job; program: Program; run: Runnable } | null>(null);
+  const diary = $derived(ran && machine.diary && !machine.ncsender ? runReport(ran.job, ran.program, ran.run, machine.diary) : null);
   let savingLog = $state(false);
   async function saveLog(): Promise<void> {
     savingLog = true;
@@ -160,6 +164,7 @@
     // the user has just said so: the zero is right for the tool the program starts with
     if (first) tooling.setActive(first.id);
     const stops = firstRun && !machine.ncsender ? firstRunStops(store.job, program, run) : null;
+    ran = { job: $state.snapshot(store.job) as Job, program, run };
     if (!resume) {
       await machine.run(run, true, null, stops);
       return;
@@ -335,6 +340,20 @@
     <div class="progress"><i style="width: {pct}%"></i></div>
     <p class="muted small">{machine.acked} / {machine.total} blocks{machine.line >= 0 ? ` · line ${machine.line + 1}` : ''}</p>
   {/if}
+  {#if diary?.rows.length}
+    <table class="diary" aria-label="Run diary">
+      <thead><tr><th>Operation</th><th>Planned</th><th>Actual</th><th>Feed</th></tr></thead>
+      <tbody>
+        {#each diary.rows as r, i (i)}
+          <tr><td>{r.opId} {r.label} (T{r.tool}){r.stopped ? ` · ${diary.ended} here` : ''}</td><td>{minutes(r.planned)}</td><td>{minutes(r.actual)}</td><td>{r.ov ? `${r.ov[0]}–${r.ov[1]} %` : '–'}</td></tr>
+        {/each}
+        <tr><td>Total</td><td>{minutes(diary.planned)}</td><td>{minutes(diary.actual)}</td><td></td></tr>
+      </tbody>
+    </table>
+    <p class="muted small">Actual: running time by the lines the controller took in (a little ahead of the tool); holds, stops and tool changes not counted.</p>
+  {:else if machine.ncsender && (machine.job === 'done' || machine.job === 'stopped' || machine.job === 'failed')}
+    <p class="muted small">No run diary through ncSender: swarf does not see which line it is at when.</p>
+  {/if}
   {#if machine.message}<p class="diag {machine.job === 'failed' || st === 'Alarm' ? 'error' : machine.job === 'done' ? 'ok' : 'warning'}">{machine.message}</p>{/if}
 
   {#if machine.ncsender}
@@ -392,6 +411,9 @@
 {/if}
 
 <style>
+  .diary { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+  .diary th, .diary td { text-align: left; padding: 2px 6px; border-bottom: 1px solid var(--line); }
+  .diary td:not(:first-child) { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .which { margin: 10px 0 2px; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
   .which select { border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; background: var(--panel); margin-left: 6px; max-width: 100%; }
   .ovs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 0; }

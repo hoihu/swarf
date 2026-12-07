@@ -78,6 +78,18 @@ export interface RunStop {
   text: string;
 }
 
+/**
+ * A moment of a run, for its diary (runReport in @swarf/cam): when (ms, a monotonic clock), the
+ * last program line acknowledged by then (0-based; -1 none yet), the feed override last reported
+ * (%, null: none reported yet) and the job's state from then on.
+ */
+export interface RunSample {
+  t: number;
+  line: number;
+  ov: number | null;
+  state: JobState;
+}
+
 export interface StreamerEvents {
   status?: (s: Status) => void;
   /** Lines acknowledged so far, of the total. */
@@ -144,6 +156,10 @@ export class Streamer {
   #firstRun = false;
   /** The first-run stop the program waits at (job 'paused', the machine at rest): `go()` goes on. */
   atStop: RunStop | null = null;
+  /** The last run, as it went: a sample at each line acknowledged, each status report and each change of state. */
+  diary: RunSample[] = [];
+  #line = -1;
+  #ov: number | null = null;
   get #atRest(): boolean {
     return this.#polling ? this.#idle >= 2 : this.state === 'Idle' || this.state === 'Unknown';
   }
@@ -216,6 +232,8 @@ export class Streamer {
     this.#stops = [...(o.firstRun ?? [])].sort((p, q) => p.line - q.line);
     this.#firstRun = !!o.firstRun;
     if (this.#firstRun) await this.#t.write(RT.rapid25);
+    this.diary = [];
+    this.#line = -1;
     this.#setJob('running');
     await this.#pump();
   }
@@ -335,6 +353,7 @@ export class Streamer {
       this.#stops = [];
       void this.#t.write(RT.rapid100).catch(() => {});
     }
+    this.#note();
     this.#ev.job?.(s, message);
   }
 
@@ -373,6 +392,7 @@ export class Streamer {
     if (!this.#atRest) return;
     const at = this.#queue.shift()!;
     this.#acked++;
+    this.#line = at.source;
     this.#ev.progress?.(this.#acked, this.#total, at.source);
     this.#setJob('waiting');
   }
@@ -384,6 +404,10 @@ export class Streamer {
     if (!this.#atRest) return;
     while (this.#stops[0] && this.#stops[0].line < next.source) this.atStop = this.#stops.shift()!;
     this.#setJob('paused', this.atStop!.text);
+  }
+
+  #note(): void {
+    this.diary.push({ t: performance.now(), line: this.#line, ov: this.#ov, state: this.jobState });
   }
 
   #onData(text: string): void {
@@ -405,6 +429,9 @@ export class Streamer {
         this.state = m.status.state;
         this.last = m.status;
         this.#lastStatus = Date.now();
+        // (the overrides come only with some reports: the last ones hold)
+        if (m.status.ov) this.#ov = m.status.ov[0];
+        if (this.busy || this.jobState === 'waiting') this.#note();
         this.#idle = m.status.state === 'Idle' || m.status.state === 'Check' ? this.#idle + 1 : 0;
         if (this.lost) {
           this.lost = false;
@@ -432,6 +459,8 @@ export class Streamer {
         this.#idle = 0;
         this.#used -= done.text.length + 1;
         this.#acked++;
+        this.#line = done.source;
+        this.#note();
         this.#ev.progress?.(this.#acked, this.#total, done.source);
         if (m.kind === 'error') {
           // the controller skipped this line and would go on with the ones after it, from the wrong

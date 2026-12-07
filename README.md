@@ -182,6 +182,12 @@ min rpm only goes up. A result that is not a valid machine adopts nothing and sa
   the job's words (operation, tool, and on a rotary the angle A stands at); **Go on** continues.
   Nothing is added to the program: the stops are waits between lines. Not through ncSender, which
   streams the program itself.
+- **Run diary.** When a run ends (or is stopped: the operations it got to, the last one marked)
+  the Machine tab shows per operation the time planned (the setup sheet's estimate) against the
+  time it ran, and the feed override used (min–max %), with the totals (`runReport`,
+  packages/cam/src/sheet.ts, from what the streamer saw). The time goes by the lines the controller
+  has taken in, a little ahead of the tool; holds, stops and tool changes are not counted. For this
+  session only, and only read: nothing is planned from it. Not through ncSender.
 - **Start again in the middle.** After a stop or a broken tool, **Start at** picks the
   operation to go on from (it offers the one the machine stopped in, found from where it
   stands). The rest of the program begins like a tool change: the tool is asked for, the modes
