@@ -18,6 +18,8 @@ import {
   fitArcs,
   diffJobs,
   isEmptyDiff,
+  scoreJob,
+  scoreRows,
   plannedSeconds,
   cuttingData,
   MATERIALS,
@@ -58,6 +60,33 @@ describe('job diff', () => {
 
   it('gives an empty diff for an unchanged job', () => {
     expect(isEmptyDiff(diffJobs(mill, Job.parse({ ...mill })))).toBe(true);
+  });
+
+  it('scores a job: one operation fewer is quicker and has one tool change fewer', () => {
+    const drill = mill.operations.find((o) => o.type === 'mill_drill')!;
+    const less = Job.parse({ ...mill, operations: mill.operations.filter((o) => o !== drill) });
+    const a = scoreJob(mill, analyze(mill));
+    const b = scoreJob(less, analyze(less));
+    expect(a.seconds).toBe(analyze(mill).seconds);
+    expect(a.toolChanges).toBe(3);
+    expect(b.toolChanges).toBe(2);
+    expect(b.seconds).toBeLessThan(a.seconds);
+    expect(a.errors + a.warnings + a.notes).toBe(analyze(mill).diagnostics.length);
+    const rows = scoreRows(a, b);
+    expect(rows.map((r) => r.what)).toEqual(['time', 'tool changes', ...(a.warnings !== b.warnings ? ['warnings'] : [])]);
+    expect(rows[1]).toEqual({ what: 'tool changes', before: '3', after: '2', delta: '−1' });
+    expect(scoreRows(a, a)).toEqual([]);
+  });
+
+  it('formats the review card numbers before and after, with the difference', () => {
+    const s = { seconds: 760, toolChanges: 3, errors: 0, warnings: 2, notes: 1 };
+    expect(scoreRows(s, { ...s, seconds: 665.2, toolChanges: 2, errors: 1 })).toEqual([
+      { what: 'time', before: '12:40', after: '11:05', delta: '−1:35' },
+      { what: 'tool changes', before: '3', after: '2', delta: '−1' },
+      { what: 'errors', before: '0', after: '1', delta: '+1' },
+    ]);
+    expect(scoreRows(s, { ...s, seconds: 3725 })).toEqual([{ what: 'time', before: '12:40', after: '1:02:05', delta: '+49:25' }]);
+    expect(scoreRows(s, { ...s, seconds: 760.3 })).toEqual([]);
   });
 });
 

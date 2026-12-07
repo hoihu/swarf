@@ -235,6 +235,17 @@ export function cutLines(p: Program): Vec3[][] {
   return out;
 }
 
+/** Times the program stops for a tool (the first one included). */
+export function toolStops(p: Program): number {
+  let stops = 0;
+  let last: number | null = null;
+  for (const s of p.segments) {
+    if (s.tool !== last) stops++;
+    last = s.tool;
+  }
+  return stops;
+}
+
 export function setupSheet(job: Job, analysis: Analysis): Sheet {
   const lathe = job.machine.kind === 'lathe';
   const p = analysis.program;
@@ -287,11 +298,8 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
   // tools in the order they are called for
   const tools: SheetTool[] = [];
   const highest = lathe ? 0 : Math.max(st.kind === 'block' ? st.top : 0, ...job.obstacles.map((o) => o.top));
-  let stops = 0;
-  let last: number | null = null;
+  const stops = toolStops(p);
   p.segments.forEach((s, i) => {
-    if (s.tool !== last) stops++;
-    last = s.tool;
     const t = toolOf(job, s.tool);
     let e = tools.find((x) => x.id === s.tool);
     if (!e) tools.push((e = { id: s.tool, name: t?.name ?? 'missing', what: t ? toolSummary(t) : '', reach: '', offset: '', ops: [], seconds: 0, outputs: outputs(t?.functions) }));

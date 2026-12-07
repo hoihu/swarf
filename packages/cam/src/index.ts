@@ -15,7 +15,7 @@ export { MILL, listTemplates, applyTemplate, type MachineTemplate } from './temp
 export { adoptController, compareController, type ControllerRow } from './controller.ts';
 export { plannedSeconds } from './planner.ts';
 export { buildProfile, tipPath, zAtRadius } from './ops/profile.ts';
-export { diffJobs, isEmptyDiff, type JobDiff } from './diff.ts';
+export { diffJobs, isEmptyDiff, scoreJob, scoreRows, type JobDiff, type ScoreRow } from './diff.ts';
 export { importDxf } from './importers/dxf.ts';
 export { importSvg, parsePathData, parseTransform } from './importers/svg.ts';
 export { offsetRegion, area, bbox, inRegion } from './geom2d.ts';
