@@ -145,8 +145,13 @@ against the envelope's size, spindle `$30`/`$31` against max/min rpm, and the ax
 iff the profile has a rotary), each a match, a difference or missing. A max feed above an axis's
 max rate or a max rpm above `$30` is an error; an envelope larger than the travel, a min rpm below
 `$31`, a different rapid rate or a rotary with no A a warning; the rest a note
-(`packages/cam/src/controller.ts`, `packages/grbl/src/readback.ts`). Nothing is written to the
-profile or the controller; the comparison does not block Run.
+(`packages/cam/src/controller.ts`, `packages/grbl/src/readback.ts`). With a rotary, its max rate
+(`$113` for A) is compared too. The comparison does not block Run, and nothing is ever written to
+the controller. A row that differs can be ticked; **Adopt selected** lists each change (old → new)
+and, once confirmed, takes them into the machine profile, never making it less safe: the rapid
+rate and acceleration become the slowest axis ticked, the max feed comes down to that axis rate
+if it is above it, max rpm and the envelope's size (its min, the work zero, kept) only come down,
+min rpm only goes up. A result that is not a valid machine adopts nothing and says why.
 
 - **Tool changes.** The way to the tool-change position (straight up to a travel height above
   the rapids and above every known obstacle, then to X0 Y0; on the lathe along Z away from the
