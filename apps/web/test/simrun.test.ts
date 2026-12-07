@@ -8,8 +8,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EXAMPLES, Job, analyze, emit, errorsOf, hasErrors, openJobFile, resumeFrom } from '@swarf/cam';
-import { SimGrbl, Streamer, type JobState, type SimOptions } from '@swarf/grbl';
+import { EXAMPLES, Job, analyze, emit, errorsOf, firstRunStops, hasErrors, openJobFile, resumeFrom, runReport, runnable } from '@swarf/cam';
+import { RT, SimGrbl, Streamer, type JobState, type SimOptions } from '@swarf/grbl';
 import { simWorld } from '../src/lib/simworld.ts';
 import type { SetupName } from '../src/lib/sim/setups.ts';
 
@@ -288,4 +288,47 @@ describe.each(NAMES)('corpus part %s on the simulated controller', (name) => {
       endsWell(end, whole);
     }, 30000);
   }
+});
+
+describe('the run diary on the simulated controller', () => {
+  it('a rotary part: one row per operation in order, each with time, the override set in the last one seen there and 100 % elsewhere', async () => {
+    const job = openJobFile(readFileSync(new URL('pin-two-angles.json', dir), 'utf8'));
+    const a = analyze(job);
+    const r = runnable(job, a);
+    if (!r.ok) throw new Error('refused');
+    // where the last operation cuts (its first-run stop line): the feed override is changed after it
+    const last = firstRunStops(job, a.program, r).at(-1)!.line;
+    const sim = new SimGrbl({ wco: [-200, -120, -80], mpos: [-160, -95, -30], speed: 200, rapid: 3000, axes: 4 });
+    let acked = -1;
+    const s = new Streamer(sim, { progress: (_a, _t, src) => (acked = src) }, { pollMs: 4 });
+    await wait(20);
+    await s.run(r.text, { skipLeadingPause: true });
+    let step = 0;
+    for (let i = 0; i < 20000 && !['done', 'failed', 'stopped'].includes(s.jobState); i++) {
+      if (s.jobState === 'waiting') await s.resume();
+      if (step === 0 && acked > last) {
+        step = 1;
+        for (const b of [RT.feedPlus10, RT.feedPlus10]) await s.override(b);
+      }
+      // once the controller has reported 120 %: down to 80 %
+      if (step === 1 && s.last?.ov?.[0] === 120) {
+        step = 2;
+        for (let k = 0; k < 4; k++) await s.override(RT.feedMinus10);
+      }
+      await wait(2);
+    }
+    await s.close();
+    await sim.close();
+    expect(s.jobState).toBe('done');
+    expect(step).toBe(2);
+    const d = runReport(job, a.program, r, s.diary);
+    expect(d.ended).toBe('done');
+    expect(d.rows.map((x) => x.opId)).toEqual(job.operations.map((o) => o.id));
+    for (const x of d.rows) expect(x.actual).toBeGreaterThan(0);
+    expect(d.rows.slice(0, -1).map((x) => x.ov)).toEqual(d.rows.slice(0, -1).map(() => [100, 100]));
+    const ov = d.rows.at(-1)!.ov!;
+    expect(ov[0]).toBeLessThanOrEqual(80);
+    expect(ov[1]).toBeGreaterThanOrEqual(120);
+    expect(d.rows.some((x) => x.stopped)).toBe(false);
+  }, 30000);
 });

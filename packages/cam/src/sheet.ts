@@ -140,6 +140,85 @@ export function firstRunStops(job: Job, program: Program, emitted: Pick<Emitted,
   return out;
 }
 
+/** A moment of a run as the sender saw it (RunSample in @swarf/grbl): see `runReport`. */
+export interface RunMoment {
+  /** ms, any monotonic clock. */
+  t: number;
+  /** The last program line acknowledged (0-based; -1 none yet). */
+  line: number;
+  /** Feed override, % (null: not reported yet). */
+  ov: number | null;
+  /** The job's state from this moment on ('running', 'paused', 'waiting', 'done', 'stopped', 'failed'). */
+  state: string;
+}
+
+interface DiaryRow {
+  opId: string;
+  label: string;
+  tool: number;
+  /** Seconds as planned (the setup sheet's estimate) and as they went, running only. */
+  planned: number;
+  actual: number;
+  /** The feed override seen while it ran, min and max % (null: none reported). */
+  ov: [number, number] | null;
+  /** The run ended (stopped or failed) in this one. */
+  stopped: boolean;
+}
+
+interface RunDiary {
+  /** The operations (and changes of tool within one) the run got to, in order. */
+  rows: DiaryRow[];
+  planned: number;
+  actual: number;
+  /** How the run ended: 'done', 'stopped', 'failed' (or its state now, if it goes on). */
+  ended: string;
+}
+
+/**
+ * A run's diary: per operation (as `firstRunStops` groups them) the time planned for it against the
+ * time it ran, and the feed override used. `emitted` is what was run (its lines are the ones the
+ * moments name), `program` what it was emitted from. A line belongs to the operation of the next
+ * move from it on (tool change and spindle start go with the operation that follows), the time
+ * between two moments to the operation of the earlier one's line; held, waiting and stopped time is
+ * not counted. The lines are those the controller has taken in, a little ahead of the tool: an
+ * approximation of where the time went, never used to plan.
+ */
+export function runReport(job: Job, program: Program, emitted: Pick<Emitted, 'lineOfMove'>, moments: readonly RunMoment[]): RunDiary {
+  const segs = segmentStats(program, job.machine);
+  // the groups, each from the line after the previous one's last move
+  const rows: (DiaryRow & { from: number })[] = [];
+  let before = -1;
+  let seg = -1;
+  for (const m of walk(program)) {
+    const line = emitted.lineOfMove[m.index] ?? -1;
+    if (line < 0) continue;
+    const s = program.segments[m.seg]!;
+    let r = rows.at(-1);
+    if (!r || r.opId !== s.opId || r.tool !== s.tool) {
+      rows.push((r = { from: rows.length ? before + 1 : 0, opId: s.opId, label: s.label, tool: s.tool, planned: 0, actual: 0, ov: null, stopped: false }));
+    }
+    if (m.seg !== seg) r.planned += segs[m.seg]!.seconds;
+    seg = m.seg;
+    before = line;
+  }
+  const rowOf = (line: number) => Math.max(0, rows.findLastIndex((r) => r.from <= line));
+  let reached = -1;
+  moments.forEach((m, k) => {
+    if (!rows.length) return;
+    const i = rowOf(m.line);
+    const r = rows[i]!;
+    reached = Math.max(reached, i);
+    const next = moments[k + 1];
+    if (m.state !== 'running' || !next) return;
+    r.actual += Math.max(0, next.t - m.t) / 1000;
+    if (m.ov !== null) r.ov = r.ov ? [Math.min(r.ov[0], m.ov), Math.max(r.ov[1], m.ov)] : [m.ov, m.ov];
+  });
+  const ended = moments.at(-1)?.state ?? 'idle';
+  const out = rows.slice(0, reached + 1).map(({ from: _, ...r }) => r);
+  if (ended !== 'done' && out.length) out.at(-1)!.stopped = true;
+  return { rows: out, planned: out.reduce((n, r) => n + r.planned, 0), actual: out.reduce((n, r) => n + r.actual, 0), ended };
+}
+
 /** The cutting moves as polylines (arcs as short lines), for a drawing of the job. */
 export function cutLines(p: Program): Vec3[][] {
   const out: Vec3[][] = [];
