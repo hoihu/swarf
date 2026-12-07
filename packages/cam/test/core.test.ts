@@ -417,6 +417,69 @@ describe('materials', () => {
     });
   });
 
+  describe("the spindle's power", () => {
+    const mill = EXAMPLES.mill();
+    // a heavy slot: Ø12 4-flute carbide, the table's chip and depth
+    const big = { ...mill.tools.find((t) => t.type === 'endmill')!, diameter: 12, flutes: 4, maxDoc: undefined, fluteLength: undefined, chipload: undefined };
+    const servo = { ...mill.machine, spindlePower: { kw: 1, constantTorque: true } };
+    const at = (machine: typeof mill.machine, material: 'steel' | 'aluminium' = 'steel', tool = big) => cutting(tool, machine, tool.diameter!, {}, material);
+
+    it('none set: no cap, as before', () => {
+      expect(at(mill.machine)).toEqual(cutting(big, mill.machine, 12, {}, 'steel'));
+      expect(at(mill.machine).notes).toEqual([]);
+    });
+
+    it('a 1 kW spindle slotting steel with a Ø12 gets its feed lowered, and says why', () => {
+      const free = at(mill.machine);
+      const c = at(servo);
+      expect(c.feed).toBeLessThan(free.feed);
+      expect(c.rpm).toBe(free.rpm);
+      expect(c.doc).toBe(free.doc);
+      expect(c.notes.join()).toMatch(/feed \d+ mm\/min lowered to \d+ .*W.*rpm/);
+    });
+
+    it('a light cut in aluminium is unchanged', () => {
+      const small = { ...big, diameter: 6, flutes: 2 };
+      expect(at(servo, 'aluminium', small)).toEqual(at(mill.machine, 'aluminium', small));
+    });
+
+    it('never raises a feed', () => {
+      for (const kw of [0.1, 0.5, 1, 5, 100]) for (const m of ['steel', 'aluminium'] as const) {
+        const machine = { ...mill.machine, spindlePower: { kw, constantTorque: false } };
+        expect(at(machine, m).feed).toBeLessThanOrEqual(at(mill.machine, m).feed);
+      }
+    });
+
+    it('a VFD spindle well below its base rpm has less to give than at it, and less than a servo', () => {
+      const vfd = { ...mill.machine, spindlePower: { kw: 1.5, baseRpm: 6000, constantTorque: false } };
+      const low = { ...vfd, minRpm: 100 };
+      const slow = cutting(big, low, 12, { rpm: 1000 }, 'steel');
+      const base = cutting(big, low, 12, { rpm: 6000 }, 'steel');
+      // feed per rev is the measure: the same chip at a lower rpm needs proportionally less power
+      expect(slow.feed / 1000).toBeLessThan(base.feed / 6000);
+      const sv = cutting(big, { ...low, spindlePower: { kw: 1.5, baseRpm: 6000, constantTorque: true } }, 12, { rpm: 1000 }, 'steel');
+      expect(slow.feed).toBeLessThan(sv.feed);
+    });
+
+    it("the feed is still capped by the machine's max feed", () => {
+      const c = at({ ...servo, maxFeed: 50 });
+      expect(c.feed).toBe(50);
+    });
+
+    it('a lathe ignores it', () => {
+      const lathe = EXAMPLES.lathe();
+      const t = lathe.tools[0]!;
+      expect(cutting(t, { ...lathe.machine, spindlePower: { kw: 0.01, constantTorque: false } }, 40, {}, 'steel')).toEqual(cutting(t, lathe.machine, 40, {}, 'steel'));
+    });
+
+    it('old machine JSON parses without it, and the G-code is the same', () => {
+      const j = Job.parse({ ...mill, machine: { ...mill.machine, spindlePower: undefined } });
+      expect(j.machine.spindlePower).toBeUndefined();
+      expect(analyze(j).program).toEqual(analyze(mill).program);
+      expect(Job.parse(mill).machine.spindlePower).toBeUndefined();
+    });
+  });
+
   it('a stepdown fine in aluminium is too deep in stainless', () => {
     const ops: OperationInput[] = [{ type: 'mill_contour_rect', tool: 1, x: 10, y: 10, w: 30, h: 20, zBottom: -6, zTop: 0.5, stepDown: 3 }];
     expect(codes(withOps('mill', ops, { workMaterial: 'aluminium' }))).toEqual([]);

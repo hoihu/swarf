@@ -348,9 +348,9 @@ export function machineFields(kind: MachineKind, value?: Record<string, unknown>
   }));
   const rotary: Field[] = kind === 'mill' ? [{ key: 'rotary', label: 'Rotary (4th axis)', kind: 'checkbox', required: true, help: ROTARY_HELP }, ...(value?.rotary ? rotaryFields : [])] : [];
   const nose: Field[] = kind === 'mill' ? [{ key: 'spindleNose', label: 'Spindle nose Ø', unit: 'mm', kind: 'number', required: false, help: 'Optional: checked above each tool (or its holder) against clamps and the material.' }] : [];
-  const base = fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', 'functions', 'controller', 'rigidity', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true }));
-  // the mill's stiffness beside its other limits; standard is the key left out, as in older jobs
-  if (kind === 'mill') base.splice(base.findIndex((f) => f.key === 'maxFeed') + 1, 0, rigidityField(value?.rigidity));
+  const base = fields(machineSchema, ['kind', 'envelope', 'rotary', 'spindleNose', 'functions', 'controller', 'rigidity', 'spindlePower', ...(kind === 'mill' ? latheOnly : [])]).map((f) => ({ ...f, required: true }));
+  // the mill's stiffness and power beside its other limits; standard / no kW is the key left out, as in older jobs
+  if (kind === 'mill') base.splice(base.findIndex((f) => f.key === 'maxFeed') + 1, 0, rigidityField(value?.rigidity), ...POWER_FIELDS);
   return [...base, ...nose, ...travel, ...rotary];
 }
 
@@ -360,10 +360,17 @@ const rigidityField = (v: unknown): Field => ({
   help: "Scales the table's chip load and depth per pass: light ×0.7 / ×0.6 (a router-like frame), rigid ×1.2 / ×1.4 (a stiff cast frame, once it has cut well).",
 });
 
+const POWER_FIELDS: Field[] = [
+  { key: 'spindlePower.kw', label: 'Spindle power', unit: 'kW', kind: 'number', required: false, help: "Optional: a feed that asks more power than this is lowered (empty: no limit)." },
+  { key: 'spindlePower.baseRpm', label: 'Spindle base rpm', unit: 'rpm', kind: 'number', required: false, help: 'Where the rated power is reached; empty: the max rpm (the safe side).' },
+  { key: 'spindlePower.constantTorque', label: 'Full torque at low rpm', kind: 'checkbox', required: false, help: 'A servo spindle; off for a fan-cooled VFD spindle, which loses torque as it slows.' },
+];
+
 /** The machine as the form shows it. */
 export function machineValue(m: Machine): Record<string, unknown> {
   const { envelope, rotary, ...rest } = m;
-  const out: Record<string, unknown> = { ...rest, spindleNose: m.spindleNose?.diameter };
+  const { spindlePower: sp, ...plain } = rest;
+  const out: Record<string, unknown> = { ...plain, spindleNose: m.spindleNose?.diameter, 'spindlePower.kw': sp?.kw, 'spindlePower.baseRpm': sp?.baseRpm, 'spindlePower.constantTorque': sp?.constantTorque ?? false };
   for (const [end, a] of AXES) out[travelKey(end, a)] = envelope[end][a] * (m.kind === 'lathe' && a === 'x' ? 2 : 1);
   if (rotary) {
     out.rotary = true;
@@ -378,7 +385,10 @@ export function machineValue(m: Machine): Record<string, unknown> {
 /** The form's value back as a machine (to parse); lathe X back to a radius, lathe Y kept. */
 export function machineFrom(value: Record<string, unknown>, was: Machine): Record<string, unknown> {
   // outputs are edited in their own section (OutputsSettings): always the machine's as it is now
-  const rest: Record<string, unknown> = { ...value, kind: was.kind, functions: was.functions, controller: was.controller, spindleNose: value.spindleNose === undefined ? undefined : { diameter: value.spindleNose } };
+  const { 'spindlePower.kw': kw, 'spindlePower.baseRpm': baseRpm, 'spindlePower.constantTorque': constantTorque, ...typed } = value;
+  // no kW typed is no power (and no cap), whatever else is
+  const spindlePower = kw === undefined || was.kind !== 'mill' ? undefined : { kw, ...(baseRpm !== undefined && { baseRpm }), constantTorque: constantTorque === true };
+  const rest: Record<string, unknown> = { ...typed, kind: was.kind, functions: was.functions, controller: was.controller, spindleNose: value.spindleNose === undefined ? undefined : { diameter: value.spindleNose }, spindlePower };
   const envelope = { min: { ...was.envelope.min }, max: { ...was.envelope.max } } as Record<string, Record<string, unknown>>;
   for (const [end, a] of AXES) {
     const k = travelKey(end, a);

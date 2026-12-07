@@ -107,6 +107,12 @@ export const Machine = z.object({
   arcTolerance: z.number().min(0).max(0.1).default(0.005),
   /** Mill: how stiff the machine is; scales the material table's chipload and depth per pass (feeds.ts). Absent: standard. */
   rigidity: z.enum(['light', 'standard', 'rigid']).optional(),
+  /**
+   * Mill: the spindle's rated power, kW, at its base (rated) rpm (absent: the max rpm, the safe
+   * side); constantTorque: a servo that keeps its rated torque down to standstill, else a fan-cooled
+   * VFD spindle (the safe side). Lowers a feed that asks more than that (feeds.ts). Absent: no cap.
+   */
+  spindlePower: z.object({ kw: pos, baseRpm: pos.optional(), constantTorque: z.boolean().default(false) }).optional(),
   /** Mill: the spindle nose, above the tool holder; checked like the holder (absent: not checked). */
   spindleNose: z.object({ diameter: pos }).optional(),
   /** Mill: a rotary 4th axis (absent: 3 axes). */
