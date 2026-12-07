@@ -68,13 +68,7 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `OP_INVALID`; the label lists the angles. Round stock
   without a rotary is `ROTARY_NOT_SET`, a rotary on a lathe `ROTARY_LATHE`, a rotary job with
   other setups `ROTARY_SETUPS`. The app's stock form offers round stock only on a mill with a
-  rotary; the preview (`roundMesh`, `rotaryChuck` in `apps/web/src/lib/scene.ts`) draws the bar
-  from its height maps at A0 (the upper half) and at 180° turned over (the lower half), each
-  as seen from above, the chuck and the tailstock (when set) as plain cylinders that do not turn. The toolpath is drawn on the part at
-  A0, each move as at the angle it is cut at (`pathGeometry`); scrubbing and playing turn the
-  part and its toolpath together to the program's A after the moves done (`anglesOf`,
-  `turnTo`); with a connected machine that reports A, to its work A instead (`partAngle`,
-  read back through `positive`; gliding between reports like the tool marker).
+  rotary; how the preview draws and turns the bar is in `apps/web/src/lib/scene.ts`.
 - **Operations** (`cam/src/ops/`): each is a pure function from parameters to moves. They only
   rapid where the air is known to be free (above the bar, in front of the face, above the safe
   plane, or inside material the same operation just removed).
@@ -152,13 +146,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   File menu), the relay's `save_gcode` (the tab checks the job and writes the G-code; the relay
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
   **Run program**. Checks, the lint and the review (`cam/src/review.ts`, severity `note`) all
-  report the one `Diagnostic` (`cam/src/diagnostic.ts`: severity, code, message, optional opId,
-  move, line).
-- **What it will measure** (`cam/src/measure.ts`): `measureLathe(material)` is a pure read of
-  the final `LatheMaterial`: from the front face to the part-off (or the chuck face), runs of
-  slices of one Ø (at least 5 slices) are diameters, everything between them one blend (chamfer,
-  radius, taper); bores the same. It carries its resolution (one slice) and a note of what the
-  model leaves out. Shown under the operations; the mill readout is to follow.
+  report the one `Diagnostic` (`cam/src/diagnostic.ts`).
+- **What it will measure** (`cam/src/measure.ts`): the lathe only so far; the mill readout is
+  to follow.
 - **The part contract** (`cam/src/intent.ts`): `Job.intent` lists stated dimensions (only
   `kind: 'diameter'` at a Z, lathe). `intentChecks(job, analysis)` reads the final `LatheMaterial`
   there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by
@@ -200,20 +190,6 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `job.setups` and switching swaps them. `carried(job)` gives the setup in hand its start: the
   part of the setup before, turned, as columns of metal (`MillMaterial.spans`) with the height
   map on top; cached on everything that decides it.
-- **Files and the sheet** (`cam/src/jobfile.ts`, `sheet.ts`): a job file and a tool library file
-  are JSON read back through the schema; `setupSheet(job, analysis)` gives the setup sheet as
-  data (per-tool and per-operation times from the planner, reach, travel; for round stock in the
-  rotary, which way +A turns, the angles cut at in program order and the clear height), which
-  `SetupSheet.svelte` lays out for printing. The library itself is `files.svelte.ts`
-  (localStorage).
-- **Simulated workshop** (`apps/web/src/lib/sim/`, `simworld.ts`): the setups on the simulated
-  mill's table as solids (boxes, the block's top sloped, upright cylinders), with heights,
-  contact for a cutter and ray casting; for round stock, the bar in the rotary's chuck (a
-  cylinder along X, off-centre, undersize, its axis off Y0/Z0 and out of line) turned with A. The simulated controller's probe touches them, the
-  simulated camera draws them (its laser with a shadow map and a limited fan, a webcam's lag and
-  noise), and the tests cast the laser's rays at them to scan each setup without a browser.
-  Probing routines that need no controller (`probing.ts`: when one refuses to start, finding the
-  rotary's axis from its touches) run in the tests against the same solids.
 - **Agent** (`agent/src/loop.ts`): the 4k7 loop. The model sees a compact job state with every
   user message, edits through tools that answer with fresh checks, may ask one question per turn,
   and is sent back to fix errors when it tries to finish with any. On a mill with a rotary,
