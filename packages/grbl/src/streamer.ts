@@ -72,6 +72,12 @@ export type JobState = 'idle' | 'running' | 'paused' | 'waiting' | 'done' | 'fai
 /** A program pause the sender keeps to itself (a controller paused by M0 accepts no jog or zero setting). */
 const PAUSE = /^M0*[01]$/i;
 
+/** A first run's stop: after the program line `line` (0-based) is done, before the next; `text` is said there. */
+export interface RunStop {
+  line: number;
+  text: string;
+}
+
 export interface StreamerEvents {
   status?: (s: Status) => void;
   /** Lines acknowledged so far, of the total. */
@@ -133,6 +139,11 @@ export class Streamer {
    */
   #idle = 0;
   #polling = true;
+  /** A first run: its stops still ahead, and rapids at 25 % until it ends. */
+  #stops: RunStop[] = [];
+  #firstRun = false;
+  /** The first-run stop the program waits at (job 'paused', the machine at rest): `go()` goes on. */
+  atStop: RunStop | null = null;
   get #atRest(): boolean {
     return this.#polling ? this.#idle >= 2 : this.state === 'Idle' || this.state === 'Unknown';
   }
@@ -187,8 +198,10 @@ export class Streamer {
    * Start streaming a program. Refused while another job runs.
    * `skipLeadingPause`: a pause (M0) before the program's first move is passed over (the first tool
    * is loaded and whoever starts the program has said so).
+   * `firstRun`: rapids at 25 % until the program ends, and a wait at each of these stops (nothing in
+   * flight, the machine at rest) until `go()`. The lines sent are the same.
    */
-  async run(program: string, o: { skipLeadingPause?: boolean } = {}): Promise<void> {
+  async run(program: string, o: { skipLeadingPause?: boolean; firstRun?: RunStop[] } = {}): Promise<void> {
     if (this.busy || this.jobState === 'waiting') throw new Error('A job is already running.');
     if (this.lost) throw new Error('The controller does not answer.');
     if (this.state === 'Alarm') throw new Error('The controller is in alarm: unlock ($X) or home first.');
@@ -200,6 +213,9 @@ export class Streamer {
     }
     this.#total = this.#queue.length;
     this.#acked = 0;
+    this.#stops = [...(o.firstRun ?? [])].sort((p, q) => p.line - q.line);
+    this.#firstRun = !!o.firstRun;
+    if (this.#firstRun) await this.#t.write(RT.rapid25);
     this.#setJob('running');
     await this.#pump();
   }
@@ -238,6 +254,7 @@ export class Streamer {
   }
 
   async resume(): Promise<void> {
+    if (this.atStop) throw new Error('The first run waits at a stop: Go on continues.');
     if (this.jobState === 'waiting') {
       // after a tool change: on with the program (its next lines say the modes and positions afresh)
       if (this.state !== 'Idle' && this.state !== 'Unknown' && this.state !== 'Check') throw new Error(`The controller must be idle to go on (it is in ${this.state}).`);
@@ -250,6 +267,15 @@ export class Streamer {
     }
     await this.#t.write(RT.resume);
     if (this.jobState === 'paused') this.#setJob('running');
+  }
+
+  /** At a first-run stop: on with the program. */
+  async go(): Promise<void> {
+    if (this.jobState !== 'paused' || !this.atStop) return;
+    if (this.state !== 'Idle' && this.state !== 'Unknown' && this.state !== 'Check') throw new Error(`The controller must be idle to go on (it is in ${this.state}).`);
+    this.#idle = 0;
+    this.#setJob('running');
+    await this.#pump();
   }
 
   /**
@@ -303,6 +329,12 @@ export class Streamer {
 
   #setJob(s: JobState, message?: string): void {
     this.jobState = s;
+    if (s !== 'paused') this.atStop = null;
+    if (this.#firstRun && (s === 'done' || s === 'failed' || s === 'stopped')) {
+      this.#firstRun = false;
+      this.#stops = [];
+      void this.#t.write(RT.rapid100).catch(() => {});
+    }
     this.#ev.job?.(s, message);
   }
 
@@ -310,6 +342,11 @@ export class Streamer {
     while (this.jobState === 'running' || this.jobState === 'paused') {
       const next = this.#queue[0];
       if (!next) break;
+      // a first-run stop: wait there once everything before it is done
+      if (this.#stops[0] && next.source > this.#stops[0].line) {
+        this.#maybeAtStop();
+        break;
+      }
       // the program's own pause: not sent; wait there once everything before it is done
       if (PAUSE.test(next.text)) {
         this.#maybeWaiting();
@@ -338,6 +375,15 @@ export class Streamer {
     this.#acked++;
     this.#ev.progress?.(this.#acked, this.#total, at.source);
     this.#setJob('waiting');
+  }
+
+  /** At a first-run stop with nothing in flight and the machine at rest: hold there until `go()`. */
+  #maybeAtStop(): void {
+    const next = this.#queue[0];
+    if (this.jobState !== 'running' || this.#inflight.length || !next || !this.#stops[0] || next.source <= this.#stops[0].line) return;
+    if (!this.#atRest) return;
+    while (this.#stops[0] && this.#stops[0].line < next.source) this.atStop = this.#stops.shift()!;
+    this.#setJob('paused', this.atStop!.text);
   }
 
   #onData(text: string): void {
@@ -371,6 +417,7 @@ export class Streamer {
         if (this.jobState === 'running' && m.status.state === 'Hold') this.#setJob('paused');
         else if (this.jobState === 'paused' && m.status.state === 'Run') this.#setJob('running');
         this.#maybeWaiting();
+        this.#maybeAtStop();
         this.#maybeDone();
         return;
       case 'ok':

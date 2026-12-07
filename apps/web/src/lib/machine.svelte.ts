@@ -3,7 +3,7 @@
  * (ncsender.ts), its live status and the console.
  */
 import { Recorder, recorded } from './record.ts';
-import type { Runnable } from '@swarf/cam';
+import type { FirstRunStop, Runnable } from '@swarf/cam';
 import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, readController, type ControllerReadout, type JobState, type ProbeResult, type Reply, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
 import { simWorld } from './simworld.ts';
 import type { SetupName } from './sim/setups.ts';
@@ -72,6 +72,8 @@ class Machine {
   /** Its axis letters ($I's [AXS:..]) and settings ($$), as said at connect: what the Run gate reads for a rotary. */
   axes = $state<string | null>(null);
   settings = $state.raw<ReadonlyMap<number, number>>(new Map());
+  /** A first run waits at a stop before an operation's first cut: what comes next ('' when not). */
+  atStop = $state('');
 
   #log(l: ConsoleLine): void {
     this.console = [...this.console.slice(-199), l];
@@ -190,11 +192,12 @@ class Machine {
       job: (state: JobState, message?: string) => {
         this.record.ev(`program: ${state}${message ? ` (${message})` : ''}`);
         this.job = state;
+        this.atStop = state === 'paused' && this.#s instanceof Streamer ? (this.#s.atStop?.text ?? '') : '';
         if (message) {
           this.message = message;
           this.#log({ dir: 'note', text: message });
         } else if (state === 'running') this.message = '';
-        if (state === 'paused') this.message = 'Held. Resume goes on; Stop ends the program.';
+        if (state === 'paused' && !this.atStop) this.message = 'Held. Resume goes on; Stop ends the program.';
         if (state === 'waiting') this.message = 'Tool change: the program waits and the machine is free. Change the tool, carry the zero over to it ("Tool changes" under Setting up: a stored offset, the tool setter, or touch it off by hand), then Resume. The tool then rises straight up to the travel height before it goes anywhere.';
         if (state === 'done') this.message = 'Program finished.';
       },
@@ -269,8 +272,13 @@ class Machine {
    * passed over. `lineMap`: for a program that is the rest of a longer one, each of its lines'
    * number in the whole one (so the G-code tab and the preview show the right place).
    */
-  async run(program: Runnable, firstToolLoaded = false, lineMap: number[] | null = null): Promise<void> {
+  async run(program: Runnable, firstToolLoaded = false, lineMap: number[] | null = null, firstRun: FirstRunStop[] | null = null): Promise<void> {
     if (!this.#s) return;
+    // (ncSender streams the program itself: swarf cannot hold it between lines)
+    if (firstRun && !(this.#s instanceof Streamer)) {
+      this.message = 'A first run needs the USB or network connection: through ncSender swarf cannot hold the program.';
+      return;
+    }
     // a program that turns the rotary: only on a controller that said it has it (rotarygate.ts)
     const no = rotaryGate(store.job, store.analysis.program, this);
     if (no) {
@@ -282,8 +290,8 @@ class Machine {
       this.acked = 0;
       this.line = -1;
       this.#lineMap = lineMap;
-      this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
-      if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded });
+      this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}${firstRun ? `, first run (${firstRun.length} stops, rapids 25 %)` : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
+      if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded, ...(firstRun && { firstRun }) });
       else await this.#s.run(program, { name: store.job.name, firstToolLoaded });
     } catch (e) {
       this.message = e instanceof Error ? e.message : String(e);
@@ -308,6 +316,15 @@ class Machine {
   async resume(): Promise<void> {
     try {
       await this.#s?.resume();
+    } catch (e) {
+      this.message = e instanceof Error ? e.message : String(e);
+    }
+  }
+  /** A first run waits at a stop: on to the operation's first cut. */
+  async go(): Promise<void> {
+    this.record.ev('Go on pressed');
+    try {
+      if (this.#s instanceof Streamer) await this.#s.go();
     } catch (e) {
       this.message = e instanceof Error ? e.message : String(e);
     }

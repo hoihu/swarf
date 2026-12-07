@@ -175,6 +175,13 @@ min rpm only goes up. A result that is not a valid machine adopts nothing and sa
   Resume asks before going on with a tool whose zero has not been carried over. From above the
   travel height (after the setter) Resume goes across first, so the program's move to the
   travel height does not come down on the setter.
+- **First run.** The switch beside Run (off by default) streams the same checked program with
+  rapids at 25 % (grbl's rapid override, back to 100 % when the run ends, is stopped or fails) and
+  stops before the first cut of every operation (`firstRunStops`, packages/cam/src/sheet.ts): every
+  line before it done, the machine idle, the tool where it will go in. It says what comes next in
+  the job's words (operation, tool, and on a rotary the angle A stands at); **Go on** continues.
+  Nothing is added to the program: the stops are waits between lines. Not through ncSender, which
+  streams the program itself.
 - **Start again in the middle.** After a stop or a broken tool, **Start at** picks the
   operation to go on from (it offers the one the machine stopped in, found from where it
   stands). The rest of the program begins like a tool change: the tool is asked for, the modes
@@ -582,7 +589,8 @@ the deepest cut, plus 2 mm): the sheet does not know your holder's shape.
 ## Safety
 
 This is a young tool. Simulate, check the G-code, run the first time in the air with the feed
-override low and a hand on the E-stop. The browser is not a safety device: the machine needs its
+override low and a hand on the E-stop (**First run** on the Machine tab stops before every
+operation's first cut and keeps rapids at 25 %). The browser is not a safety device: the machine needs its
 own emergency stop, and limit switches or soft limits.
 
 What is checked before a program may run. An error blocks every way G-code leaves swarf:
