@@ -3,7 +3,7 @@
  * (ncsender.ts), its live status and the console.
  */
 import { Recorder, recorded } from './record.ts';
-import type { FirstRunStop, Runnable } from '@swarf/cam';
+import { provenKey, type FirstRunStop, type Runnable } from '@swarf/cam';
 import { NcSender, NcSenderNoController, RT, SimGrbl, Streamer, readController, type ControllerReadout, type JobState, type ProbeResult, type Reply, type RunSample, type Status, type StreamerEvents, type Transport } from '@swarf/grbl';
 import { simWorld } from './simworld.ts';
 import type { SetupName } from './sim/setups.ts';
@@ -14,6 +14,7 @@ import { openWebSocket } from './websocket.ts';
 import { openNcSender } from './ncsender.ts';
 import { rotaryGate } from './rotarygate.ts';
 import { stopLines } from './switches.ts';
+import { FirstRunWatch, addProven, loadProven, saveProven, type Proven } from './proven.ts';
 
 const URL_KEY = 'swarf.grblUrl';
 const NC_KEY = 'swarf.ncsenderUrl';
@@ -79,6 +80,9 @@ class Machine {
   #stops: FirstRunStop[] = [];
   /** The last run as the streamer saw it, once it has ended (for its diary); null while it runs, through ncSender, or before any run. */
   diary = $state.raw<RunSample[] | null>(null);
+  /** The programs proven on this setup by a clean first run (proven.ts), kept in this browser. Display only. */
+  proven = $state.raw<Proven[]>(loadProven());
+  #watch = new FirstRunWatch();
 
   #log(l: ConsoleLine): void {
     this.console = [...this.console.slice(-199), l];
@@ -132,6 +136,7 @@ class Machine {
             simWorld.watch(store.job, p, m.jog ? 'jog' : m.rapid ? 'rapid' : 'feed');
             const c = simWorld.crashes[n];
             if (c) {
+              this.#watch.spoil();
               this.crash = `Simulated crash: the tool ran into the ${c.what} on a ${c.move} at X${(c.at[0] - sim.wco[0]).toFixed(1)} Y${(c.at[1] - sim.wco[1]).toFixed(1)} Z${(c.at[2] - sim.wco[2]).toFixed(1)}.`;
               this.record.ev(this.crash);
               this.#log({ dir: 'note', text: this.crash });
@@ -201,6 +206,8 @@ class Machine {
         const stop = state === 'paused' && this.#s instanceof Streamer ? this.#s.atStop : null;
         this.atStop = stop?.text ?? '';
         this.stopAt = (stop && this.#stops.find((x) => x.line === stop.line)?.at) ?? null;
+        const proven = this.#watch.job(state, stop?.line ?? null);
+        if (proven) saveProven((this.proven = addProven(this.proven, proven, new Date().toISOString())));
         if (message) {
           this.message = message;
           this.#log({ dir: 'note', text: message });
@@ -212,10 +219,14 @@ class Machine {
       link: (lost: boolean, why?: string) => {
         this.lost = lost;
         this.lostWhy = why ?? '';
+        if (lost) this.#watch.spoil();
         this.record.ev(lost ? `the controller stopped answering${why ? `: ${why}` : ''}` : 'the controller answers again');
         if (lost) this.#log({ dir: 'note', text: why ?? 'The controller does not answer any more.' });
       },
-      log: (dir: 'in' | 'out', text: string) => this.#log({ dir, text }),
+      log: (dir: 'in' | 'out', text: string) => {
+        this.#watch.log(dir, text);
+        this.#log({ dir, text });
+      },
     } satisfies StreamerEvents;
   }
 
@@ -256,6 +267,7 @@ class Machine {
 
   async disconnect(): Promise<void> {
     this.record.ev('disconnected');
+    this.#watch.spoil();
     await this.#s?.close();
     this.#s = null;
     this.#nc = null;
@@ -300,6 +312,7 @@ class Machine {
       this.diary = null;
       this.#lineMap = lineMap;
       this.#stops = firstRun ?? [];
+      this.#watch.begin(lineMap ? null : provenKey(store.job, store.analysis.program, program.text), { firstRun, streamer: this.#s instanceof Streamer, lineMap });
       this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}${firstRun ? `, first run (${firstRun.length} stops, rapids 25 %)` : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
       if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded, ...(firstRun && { firstRun }) });
       else await this.#s.run(program, { name: store.job.name, firstToolLoaded });

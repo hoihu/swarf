@@ -26,6 +26,7 @@ export { MATERIALS, MaterialId, defaultToolMaterial } from './materials.ts';
 export { textStrokes } from './font.ts';
 export { jobFile, openJobFile, libraryFile, openLibraryFile, keepTool, dropTool, takeTool, inLibrary, Library } from './jobfile.ts';
 export { setupSheet, cutLines, toolSummary, firstRunStops, runReport, type FirstRunStop, type RunMoment } from './sheet.ts';
+export { provenKey } from './proven.ts';
 export { alignProgram, alignmentLines, isAligned, surfaceAt } from './align.ts';
 export { reviewJob } from './review.ts';
 export { adaptivePlans } from './ops/adaptive.ts';

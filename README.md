@@ -184,6 +184,15 @@ min rpm only goes up. A result that is not a valid machine adopts nothing and sa
   18.2 mm behind the front-left corner.", read from the checked text); **Go on** continues.
   Nothing is added to the program: the stops are waits between lines. Not through ncSender, which
   streams the program itself.
+- **Proven on this setup.** A first run that ends done, from the start, through every stop with
+  Go on and with no error, alarm, hold, crash or lost link, marks the program proven on this setup:
+  beside Run it says "Proven on this setup (first run <date>)"; with First run off and not proven,
+  "Not proven on this setup yet: First run recommended". The key (`provenKey`,
+  packages/cam/src/proven.ts) is the checked text as it was run, the machine profile (but its
+  name), the tools the program uses, the stock, the clamps and which setup it is: change any of them
+  and it is unproven again. Kept in this browser (the last 200, apps/web/src/lib/proven.ts).
+  Display only: it turns no check, stop, gate or first-run rapid off, and the agent cannot see or
+  set it.
 - **Run diary.** When a run ends (or is stopped: the operations it got to, the last one marked)
   the Machine tab shows per operation the time planned (the setup sheet's estimate) against the
   time it ran, and the feed override used (min–max %), with the totals (`runReport`,
