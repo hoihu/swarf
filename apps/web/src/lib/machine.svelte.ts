@@ -74,6 +74,9 @@ class Machine {
   settings = $state.raw<ReadonlyMap<number, number>>(new Map());
   /** A first run waits at a stop before an operation's first cut: what comes next ('' when not). */
   atStop = $state('');
+  /** …and where the run's checked text has the tool tip there (work coordinates, lathe: x a radius); null when not at a stop. */
+  stopAt = $state.raw<FirstRunStop['at'] | null>(null);
+  #stops: FirstRunStop[] = [];
   /** The last run as the streamer saw it, once it has ended (for its diary); null while it runs, through ncSender, or before any run. */
   diary = $state.raw<RunSample[] | null>(null);
 
@@ -195,7 +198,9 @@ class Machine {
         this.record.ev(`program: ${state}${message ? ` (${message})` : ''}`);
         this.job = state;
         if ((state === 'done' || state === 'stopped' || state === 'failed') && this.#s instanceof Streamer) this.diary = [...this.#s.diary];
-        this.atStop = state === 'paused' && this.#s instanceof Streamer ? (this.#s.atStop?.text ?? '') : '';
+        const stop = state === 'paused' && this.#s instanceof Streamer ? this.#s.atStop : null;
+        this.atStop = stop?.text ?? '';
+        this.stopAt = (stop && this.#stops.find((x) => x.line === stop.line)?.at) ?? null;
         if (message) {
           this.message = message;
           this.#log({ dir: 'note', text: message });
@@ -294,6 +299,7 @@ class Machine {
       this.line = -1;
       this.diary = null;
       this.#lineMap = lineMap;
+      this.#stops = firstRun ?? [];
       this.record.ev(`Run pressed: ${program.text.split('\n').length} lines${lineMap ? ', starting in the middle' : ''}${firstToolLoaded ? ', first tool already in' : ''}${firstRun ? `, first run (${firstRun.length} stops, rapids 25 %)` : ''}; job "${store.job.name}"${this.ncsender ? ', through ncSender' : ''}`);
       if (this.#s instanceof Streamer) await this.#s.run(program.text, { skipLeadingPause: firstToolLoaded, ...(firstRun && { firstRun }) });
       else await this.#s.run(program, { name: store.job.name, firstToolLoaded });

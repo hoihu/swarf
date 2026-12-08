@@ -3,7 +3,7 @@
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { LatheMaterial, MillMaterial, RotaryMaterial, coolantOn, moveLength, samplePath, simulate, toolOf, walk, type Job, type Move, type Program, type Tool, type Vec3 } from '@swarf/cam';
-  import { anglesOf, drawingLines, latheMesh, millMesh, partAngle, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, toScene, turnTo, type PathGeometry } from './scene.ts';
+  import { anglesOf, drawingLines, latheMesh, millMesh, partAngle, rotaryChuck, roundMesh, solidsMesh, obstacleMeshes, pathGeometry, sceneToWork, stockOutline, stopMarker, toScene, turnTo, type PathGeometry } from './scene.ts';
   import { CHIPS, Chips, Coolant } from './workshop/particles.ts';
   import { METAL, bedMesh, chuckGroup, latheToolMesh, millToolMesh, nozzleMesh, tableMesh } from './workshop/stage.ts';
   import { SURROUNDS, cover, makeSurround, type Surround } from './workshop/surround.ts';
@@ -26,7 +26,8 @@
     fixtures = null,
     spindle = 0,
     liveCoolant = false,
-  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius), with A when it reports one. */ live?: (Vec3 & { a?: number }) | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number; /** The connected machine's flood or mist is on. */ liveCoolant?: boolean } = $props();
+    stopAt = null,
+  }: { job: Job; program: Program; selected?: string | null; /** The machine's work position while a controller is connected (lathe: x is a radius), with A when it reports one. */ live?: (Vec3 & { a?: number }) | null; /** The tool in the connected machine's spindle (null: not known; the marker then shows the tool at the scrubber's place). */ liveTool?: number | null; /** What holds the block on the simulated mill's table (its solids, where the simulator's zero is from the work zero now, the table's top), while it is connected. */ fixtures?: { key: string; solids: Solid[]; shift: [number, number, number]; floor: number } | null; /** The connected machine's spindle speed (0: off). */ spindle?: number; /** The connected machine's flood or mist is on. */ liveCoolant?: boolean; /** A first run waits at a stop: where its checked text has the tool tip (work coordinates, lathe: x a radius); marked on the camera overlay. */ stopAt?: Vec3 | null } = $props();
 
   let host: HTMLDivElement;
   let renderer: THREE.WebGLRenderer | null = null;
@@ -245,6 +246,7 @@ float freshCut() {
   const camView = new THREE.PerspectiveCamera();
   camView.matrixAutoUpdate = false;
   let outline: THREE.Object3D | null = null;
+  let stopMark: THREE.Object3D | null = null;
   const bg = (() => {
     // the picture without lens distortion: for each pixel of the ideal image, where the lens put it
     const mat = new THREE.ShaderMaterial({
@@ -1052,6 +1054,18 @@ float freshCut() {
       if (holders) holders.visible = !on;
       placeBackground();
       controls.enabled = !on;
+      dirty = true;
+    });
+  });
+
+  // a first run waiting at a stop: on the camera picture, where the tool should be
+  $effect(() => {
+    const at = overlay ? stopAt : null;
+    if (!mounted) return;
+    untrack(() => {
+      dispose(stopMark);
+      stopMark = at ? stopMarker(at, program.kind === 'lathe') : null;
+      if (stopMark) world.add(stopMark);
       dirty = true;
     });
   });

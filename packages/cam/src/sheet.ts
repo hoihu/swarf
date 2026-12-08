@@ -92,27 +92,63 @@ export interface FirstRunStop {
   line: number;
   opId: string;
   text: string;
+  /** Where the checked text has the tool tip once `line` is done: work coordinates (lathe: x a radius), with the rotary's angle as the controller has it. */
+  at: Vec3 & { a?: number };
+}
+
+const mm1 = (v: number) => `${fixed(Math.abs(v), 1)} mm`;
+const near = (v: number) => Math.abs(v) < 0.05;
+const against = (v: number, plus: string, minus: string, what: string, on: string) => (near(v) ? on : `${mm1(v)} ${v > 0 ? plus : minus} ${what}`);
+
+/** Where the tool is, in the job's words against the stock (the block as drawn, before any measured turn). */
+function whereWords(job: Job, at: Vec3): string {
+  const s = job.stock;
+  if (s.kind === 'bar') return `at Ø${fixed(2 * at.x, 1)} (bar Ø${fixed(s.diameter, 1)}), ${against(at.z - s.front, 'in front of', 'towards the chuck from', 'the raw face', 'level with the raw face')}`;
+  if (s.kind === 'round') {
+    const side = near(at.y) ? '' : `, ${mm1(at.y)} ${at.y > 0 ? 'behind' : 'in front of'} the axis`;
+    return `${against(at.z - s.diameter / 2, 'above', 'below', 'the top of the bar', 'on the top of the bar')}, ${fixed(at.x, 1)} mm out from the jaw face${side}`;
+  }
+  // the G-code is turned by the measured angle about X0 Y0: back to the block as drawn
+  const t = (-(job.measured?.angle ?? 0) * Math.PI) / 180;
+  const x = at.x * Math.cos(t) - at.y * Math.sin(t);
+  const y = at.x * Math.sin(t) + at.y * Math.cos(t);
+  const along = [near(x) ? '' : `${mm1(x)} ${x > 0 ? 'right of' : 'left of'}`, near(y) ? '' : `${mm1(y)} ${y > 0 ? 'behind' : 'in front of'}`].filter(Boolean);
+  return `${against(at.z - s.top, 'above', 'below', 'the top', 'on the top')}, ${along.length ? `${along.join(' and ')} the front-left corner` : 'over the front-left corner'}`;
 }
 
 /**
  * The stops of a first run of `emitted` (the G-code of `program`, e.g. a Runnable): for each
  * operation (and each change of tool within one), the line just before its first feed, with what
  * comes next in the job's own words: the generated label (never a typed one) and the tool as the
- * table has it, and on a rotary the angle A stands at, as the controller shows it.
+ * table has it, on a rotary the angle A stands at, as the controller shows it, and where the tool
+ * should be against the stock. That place is read from the text itself (its modal moves, so after
+ * a tool change's way to X0 Y0 and with a measured turn as it will be run).
  */
 export function firstRunStops(job: Job, program: Program, emitted: Pick<Emitted, 'text' | 'lineOfMove'>): FirstRunStop[] {
-  // which lines feed (G1/G2/G3/G33, the motion word modal)
+  const lathe = job.machine.kind === 'lathe';
+  const rot = rotaryOf(job) ? job.machine.rotary : undefined;
+  // which lines feed (G1/G2/G3/G33, the motion word modal), and where each leaves the tool
   let motion = 0;
+  let diameter = lathe;
+  const p = { x: 0, y: 0, z: 0, a: 0 };
+  const where: FirstRunStop['at'][] = [];
   const feeds = emitted.text.split('\n').map((raw) => {
     const words = raw.replace(/\([^)]*\)|;.*$/g, '').toUpperCase().split(/\s+/);
     for (const w of words) {
       const g = /^G0*(\d+)$/.exec(w);
       if (g && [0, 1, 2, 3, 33].includes(Number(g[1]))) motion = Number(g[1]);
+      if (g && (g[1] === '7' || g[1] === '8')) diameter = g[1] === '7';
+      const v = Number(w.slice(1));
+      if (w.length < 2 || !Number.isFinite(v)) continue;
+      if (w[0] === 'X') p.x = diameter ? v / 2 : v;
+      else if (w[0] === 'Y') p.y = v;
+      else if (w[0] === 'Z') p.z = v;
+      else if (rot && w[0] === rot.letter) p.a = v;
     }
+    where.push({ x: p.x, y: lathe ? 0 : p.y, z: p.z, ...(rot && { a: p.a }) });
     return motion !== 0 && words.some((w) => /^[XYZ]/.test(w));
   });
   const ops = withIds(job.operations);
-  const rot = rotaryOf(job) ? job.machine.rotary : undefined;
   const out: FirstRunStop[] = [];
   let group = '';
   let pending = false;
@@ -133,7 +169,8 @@ export function firstRunStops(job: Job, program: Program, emitted: Pick<Emitted,
       const op = ops.find((o) => o.id === s.opId);
       const t = toolOf(job, s.tool);
       const A = rot ? `, ${rot.letter}${fixed(rot.positive === 'top-to-front' ? -a : a, 3)}°` : '';
-      out.push({ line: first - 1, opId: s.opId, text: `Next: ${s.opId} ${op ? opLabel({ ...op, label: undefined }) : ''}, T${s.tool} ${t ? toolSummary(t) : ''}${A}` });
+      const at = where[first - 1] ?? { x: 0, y: 0, z: 0 };
+      out.push({ line: first - 1, opId: s.opId, at, text: `Next: ${s.opId} ${op ? opLabel({ ...op, label: undefined }) : ''}, T${s.tool} ${t ? toolSummary(t) : ''}${A}. The tool should be ${whereWords(job, at)}.` });
     }
     before = line;
   }
