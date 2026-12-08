@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { TURNS, firstRunStops, resumeFrom, runReport, runnable, setupList, switchSetup, toolOf, walk, type Job, type Program, type Runnable } from '@swarf/cam';
+  import { TURNS, firstRunStops, provenKey, resumeFrom, runReport, runnable, setupList, switchSetup, toolOf, walk, type Job, type Program, type Runnable } from '@swarf/cam';
   import JogPanel from './JogPanel.svelte';
   import ControllerCompare from './ControllerCompare.svelte';
   import Section from './Section.svelte';
@@ -13,6 +13,7 @@
   import { SETUPS, type SetupName } from './sim/setups.ts';
   import { rotaryGate } from './rotarygate.ts';
   import { minutes } from './ops.ts';
+  import { provenOf } from './proven.ts';
 
   let mdi = $state('');
   /** Run the next program as a first run: a stop before each operation's first cut, rapids at 25 %. */
@@ -84,6 +85,8 @@
   const errors = $derived(!ready.ok);
   // a program that turns the rotary, on a controller that did not say it has it as one
   const noAxis = $derived(machine.connected ? rotaryGate(store.job, store.analysis.program, machine) : null);
+  // the whole program as checked now, proven on this setup by a clean first run (display only; a run from the middle never is)
+  const proven = $derived(!resume && ready.ok ? provenOf(machine.proven, provenKey(store.job, store.analysis.program, ready.text)) : undefined);
   const canStart = $derived(machine.connected && !busy && !waiting && !errors && !noAxis && st === 'Idle' && !machine.lost);
   // the program waits at a tool change: which tool it wants next (the first segment after the line it stopped at)
   $effect(() => {
@@ -331,6 +334,8 @@
     {/if}
     <button class="btn danger" onclick={() => machine.stop()} title="Nothing more is sent, motion is held, then the controller is reset: spindle off. Not an emergency stop.">Stop</button>
   </div>
+  {#if proven}<p class="muted small">Proven on this setup (first run {new Date(proven.at).toLocaleDateString()}).</p>
+  {:else if !firstRun && !errors}<p class="muted small">Not proven on this setup yet: First run recommended.</p>{/if}
   {#if machine.ncsender}<p class="muted small">First run is not offered through ncSender: swarf cannot hold its stream between lines.</p>{/if}
   {#if noAxis}<p class="diag error">{noAxis.message}</p>{/if}
   {#if machine.lost && machine.ncsender}<p class="diag error">{machine.lostWhy} Hold and Stop are still tried through ncSender; if the machine is moving and they do not get through, use ncSender's screen or the machine's emergency stop.</p>
