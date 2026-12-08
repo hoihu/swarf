@@ -105,6 +105,25 @@ export function stockOutline(job: Job): THREE.Group {
   return g;
 }
 
+/**
+ * Where a first run's stop has the tool tip (work coordinates; lathe: x a radius), for the camera
+ * overlay: a ring with a cross in a colour of its own, centred on the spot (the group's position)
+ * and lying in the plane the camera looks at (mill: XY, lathe: XZ). The tool stays where it is when
+ * A turns, so it is not turned with the part.
+ */
+export function stopMarker(at: Vec3, lathe: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.LineBasicMaterial({ color: '#e45fd8', depthTest: false });
+  const r = 4;
+  // (u, v) in the plane → scene, relative to the centre
+  const pt = (u: number, v: number) => toScene(lathe ? { x: v, y: 0, z: u } : { x: u, y: v, z: 0 }, lathe);
+  g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, i) => pt(r * Math.cos((i / 48) * 2 * Math.PI), r * Math.sin((i / 48) * 2 * Math.PI)))), mat));
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([pt(-1.6 * r, 0), pt(1.6 * r, 0), pt(0, -1.6 * r), pt(0, 1.6 * r)]), mat));
+  g.position.copy(toScene(at, lathe));
+  g.renderOrder = 10;
+  return g;
+}
+
 export function toScene(p: Vec3, lathe: boolean): THREE.Vector3 {
   return lathe ? new THREE.Vector3(p.z, -p.y, p.x) : new THREE.Vector3(p.x, p.z, -p.y);
 }

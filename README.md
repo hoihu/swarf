@@ -179,7 +179,9 @@ min rpm only goes up. A result that is not a valid machine adopts nothing and sa
   rapids at 25 % (grbl's rapid override, back to 100 % when the run ends, is stopped or fails) and
   stops before the first cut of every operation (`firstRunStops`, packages/cam/src/sheet.ts): every
   line before it done, the machine idle, the tool where it will go in. It says what comes next in
-  the job's words (operation, tool, and on a rotary the angle A stands at); **Go on** continues.
+  the job's words (operation, tool, and on a rotary the angle A stands at) and where the tool
+  should be against the stock ("The tool should be 0.5 mm above the top, 23.2 mm right of and
+  18.2 mm behind the front-left corner.", read from the checked text); **Go on** continues.
   Nothing is added to the program: the stops are waits between lines. Not through ncSender, which
   streams the program itself.
 - **Run diary.** When a run ends (or is stopped: the operations it got to, the last one marked)
@@ -334,7 +336,9 @@ been 0.13 to 0.42 mm (`scripts/check-measured.cjs`).
 
 **Camera** (Machine → Setting up) draws the toolpath, the raw stock and the work zero over the
 live picture of a webcam pointed at the work area, so a wrong work zero, a clamp in the way or too
-little stock shows before the spindle starts. Calibration, in two steps (OpenCV in the browser,
+little stock shows before the spindle starts. While a first run waits at a stop, the view
+**Toolpath on camera** marks with a magenta ring and cross where the checked program has the tool
+tip there (it is not compared with the real tool). Calibration, in two steps (OpenCV in the browser,
 loaded only here):
 
 1. **Lens:** print the ChArUco board (the app makes the page, A4 at 100 %) and show it to the

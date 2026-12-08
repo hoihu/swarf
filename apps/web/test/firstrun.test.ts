@@ -48,6 +48,9 @@ describe('first run on the simulated controller', () => {
         expect(sim.state).toBe('Idle');
         expect(sim.rapidOverride).toBe(25);
         expect(messages.at(-1)).toBe(at.text);
+        // the tool stands where the stop says (work = machine − offset)
+        const stop = stops.find((x) => x.line === at.line)!;
+        sim.pos.forEach((m, k) => expect(m - sim.wco[k]!).toBeCloseTo([stop.at.x, stop.at.y, stop.at.z][k]!, 3));
         // everything up to the stop line went, nothing after it
         const n = sent.length;
         expect(sent.at(-1)).toBe(`${prepare(r.text).filter((l) => l.source <= at.line).at(-1)!.text}\n`);
