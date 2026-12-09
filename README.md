@@ -574,6 +574,11 @@ part cut out through the stock on tabs. X and Y are to one cell of the model (0.
 block, coarser on a big one); floors narrower than five cells (chamfers, drill points, the ledge
 at a thread's end) are left out rather than guessed at. Round stock in the rotary gets no list.
 
+Select a pocket on the mill and its row says what it leaves inside its outline: "Left after this
+op: N mm², up to H mm high", with those cells drawn orange on the pocket floor in the preview:
+the corners a round cutter cannot reach, for a smaller tool to take. Metal less than 0.3 mm above
+the floor counts as clean; nothing is shown when nothing is left.
+
 **The part contract** (lathe, diameters for now) holds the job to what the user said. Each entry
 of `intent` in the job file, `{ "kind": "diameter", "at": -10, "value": 12, "tol": 0.02, "source":
 "pin Ø12" }`, is read off the same material model at that Z after every edit; a part that misses

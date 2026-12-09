@@ -153,6 +153,12 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   4-connected patches at one Z (±0.02), keeps those at least 5 cells wide, and calls the highest
   the top. A top patch off the block's edge with most of its rim cut through is the outline.
   Display only: nothing checks against it (the part contract below is the lathe's).
+- **What a pocket leaves** (`cam/src/rest.ts`, first step of rest machining): `leftAfter` runs
+  the material model to the end of the selected pocket (rect, circle, drawing) and `restLeft`
+  lists the height-map cells inside its outline (shrunk by half a cell; islands excluded) still
+  more than `REST_MARGIN` (0.3 mm) above its floor: area, highest metal, extent. Computed after
+  the operation, so it is what a smaller tool would take next. Display only: no toolpath, check
+  or G-code reads it; round stock gives null.
 - **The part contract** (`cam/src/intent.ts`): `Job.intent` lists stated dimensions (only
   `kind: 'diameter'` at a Z, lathe). `intentChecks(job, analysis)` reads the final `LatheMaterial`
   there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by

@@ -1,7 +1,7 @@
 /**
  * App state: the job (persisted in this browser), its analysis, undo history and the API choice.
  */
-import { EXAMPLES, Job, analyze, emit, runnable, type Analysis, type Emitted, type Refused, type Runnable } from '@swarf/cam';
+import { EXAMPLES, Job, analyze, emit, leftAfter, runnable, type Analysis, type Emitted, type Refused, type RestLeft, type Runnable } from '@swarf/cam';
 import { API_SERVICES, isHarnessId, type ApiChoice, type HarnessId } from '@swarf/agent';
 import { load, save } from './persist.ts';
 
@@ -66,6 +66,8 @@ class Store {
   gcode: Emitted = $derived(emit(this.job, this.analysis.program, { aligned: this.analysis.aligned }));
   /** The G-code that may leave the program (download, save, Run), or why there is none. */
   ready: Runnable | Refused = $derived(runnable(this.job, this.analysis));
+  /** What the selected pocket leaves inside its outline (corners for a smaller tool); null for anything else or nothing left. */
+  left: RestLeft | null = $derived(this.selected ? leftAfter(this.job, this.analysis, this.selected) : null);
 
   /** Replace the job; the previous one goes on the undo stack. */
   set(job: Job, undoable = true): void {

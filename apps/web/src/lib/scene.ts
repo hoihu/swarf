@@ -5,7 +5,7 @@
  * slide comes from (the lathe's Y points down, as for a front tool post).
  */
 import * as THREE from 'three';
-import { LatheMaterial, MillMaterial, arcPoints, rotaryOf, walk, type Job, type Program, type RotaryMaterial, type Round, type Vec3 } from '@swarf/cam';
+import { LatheMaterial, MillMaterial, arcPoints, rotaryOf, walk, type Job, type Program, type RestLeft, type RotaryMaterial, type Round, type Vec3 } from '@swarf/cam';
 import { topOf, type Solid } from './sim/solids.ts';
 
 /** How the work looks: cut surfaces bright, what is left of the raw stock duller. */
@@ -48,6 +48,23 @@ export function drawingLines(job: Job): THREE.LineSegments | null {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: COLORS.drawing, transparent: true, opacity: 0.85 }));
+}
+
+/** What a pocket leaves (rest.ts): its cells as orange squares on the pocket floor, seen through the metal standing on them (mill). */
+export function leftMesh(left: RestLeft): THREE.Mesh {
+  const c = left.cell;
+  const y = left.floor + 0.05;
+  const pos: number[] = [];
+  for (const k of left.cells) {
+    const [x0, z0] = [(k % left.nx) * c, -Math.floor(k / left.nx) * c];
+    const [x1, z1] = [x0 + c, z0 - c];
+    pos.push(x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z0, x1, y, z1, x0, y, z1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ff8a1f', transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+  mesh.renderOrder = 10;
+  return mesh;
 }
 
 /** The inverse of toScene as a matrix (scene → work coordinates; lathe: x radius towards the operator, y down, z along the spindle). */
