@@ -6,8 +6,11 @@
   import { load, save } from './persist.ts';
 
   const KEY = 'swarf.probe';
-  const saved = load<{ plate?: number }>(KEY, {});
+  const saved = load<{ plate?: number; nominal?: number; depth?: number }>(KEY, {});
   let plate = $state(saved.plate ?? 10);
+  let centre = $state<'bore' | 'boss'>('bore');
+  let nominal = $state(saved.nominal ?? 20);
+  let depth = $state(saved.depth ?? 3);
   const endmills = $derived(store.job.tools.filter((t) => t.type === 'endmill'));
   let toolId = $state<number | null>(null);
   const tool = $derived(endmills.find((t) => t.id === toolId) ?? endmills[0]);
@@ -35,7 +38,7 @@
   }
 
   function remember(): void {
-    save(KEY, { plate });
+    save(KEY, { plate, nominal, depth });
   }
 </script>
 
@@ -68,6 +71,15 @@
     <button class="btn" disabled={!ready} onclick={() => probe.findCorner(diameter)}>Find the front-left corner</button>
   </div>
   <p class="muted small">Check the top: start above the top; it touches nine points and tells how flat and level it is. Corner: start above the corner, within about 5 mm; it touches the top, the left side and the front side twice, sets X, Y and Z zero there and tells whether the block sits square.</p>
+
+  <h4>Bore / boss centre (clip on the stock)</h4>
+  <div class="grid">
+    <label><select bind:value={centre}><option value="bore">Bore</option><option value="boss">Boss</option></select></label>
+    <label>Ø <input type="number" step="0.01" min="0" bind:value={nominal} onchange={remember} /> mm</label>
+    <label>Probe depth <input type="number" step="0.5" min="0.5" bind:value={depth} onchange={remember} /> mm</label>
+    <button class="btn" disabled={!ready} onclick={() => probe.findCentre(centre, nominal, depth, diameter)}>Find the centre, set X Y</button>
+  </div>
+  <p class="muted small">Start above the top (Z zero set on it), over the centre within a few millimetres. It touches the {centre === 'bore' ? 'wall from inside' : 'sides from outside, lifting over the boss between them'} {depth} mm below the top, X, Y and X again; sets X0 Y0 on the centre (Z stays) and tells the diameter and how far out of round it is (nothing is compensated).</p>
   {/if}
 
   {#if probe.busy}

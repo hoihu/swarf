@@ -1,7 +1,7 @@
 /**
  * The parts of probing that need no controller: when a routine refuses to start, and finding the
  * rotary's axis on round stock from the touches (docs/4th-axis-plan.md, section 2, "Setting up at
- * the machine", steps 2 to 4). probe.svelte.ts runs them with the guarded G38 moves; the tests with
+ * the machine", steps 2 to 4); the centre of a bore or a boss as X0 Y0. probe.svelte.ts runs them with the guarded G38 moves; the tests with
  * the simulated bar.
  */
 
@@ -108,4 +108,118 @@ export async function findAxis(io: Toucher, stock: { diameter: number; length: n
   // a flat cutter on a top sloping along X rests on its higher edge: r × the slope too high
   const z = (a0.z + a1.z) / 2 - (r * Math.abs(skew[1])) / 100;
   return { x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2, z, end, diameter, off, skew };
+}
+
+export interface CentreResult {
+  /** The centre, work coordinates before the new zero. */
+  x: number;
+  y: number;
+  /** Diameter measured along X and along Y; their mean; how far they differ (out of round). */
+  dx: number;
+  dy: number;
+  diameter: number;
+  round: number;
+}
+
+/** A bore or boss to find: its nominal diameter, the work Z to touch at, the work Z to travel at (above its top), the cutter's radius. */
+export interface CentreJob {
+  nominal: number;
+  depth: number;
+  clear: number;
+  r: number;
+}
+
+type Start = { x: number; y: number; z: number } | undefined;
+
+/** Why finding a centre must not start: the routine's refusal first, then what is specific to bores and bosses. */
+function centreRefusal(kind: 'bore' | 'boss', s: Parameters<typeof refusal>[0], job: CentreJob, start: Start): string | null {
+  const no = refusal(s);
+  if (no) return no;
+  if (!start || ![start.x, start.y, start.z].every(Number.isFinite)) return 'No start position: bring the cutter over the centre first.';
+  if (!(job.r > 0)) return 'Choose the cutter that touches.';
+  if (kind === 'bore' && !(job.nominal > 2 * job.r + 1)) return `The bore must be bigger than the cutter: more than Ø${(2 * job.r + 1).toFixed(1)} with this one.`;
+  if (!(job.nominal > 0)) return 'Type the nominal diameter.';
+  if (!(job.clear > job.depth)) return 'The probe depth must be below the top.';
+  if (start.z < job.clear) return `Start above the top (at least Z${job.clear.toFixed(1)}), over the ${kind === 'bore' ? 'bore' : 'boss'}'s centre.`;
+  return null;
+}
+
+/** A touch that finds nothing stops the routine with what that likely means (the controller is in alarm then: nothing more moves). */
+async function touch(io: Toucher, axis: 'X' | 'Y', dir: 1 | -1, dist: number, hint: string): Promise<number> {
+  try {
+    return await io.touch(axis, dir, dist);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    throw new Error(/nothing touched/i.test(m) ? `Nothing touched going ${dir > 0 ? '+' : '−'}${axis} within ${dist.toFixed(1)} mm: ${hint} No zero was set.` : m);
+  }
+}
+
+/**
+ * The centre of a round bore: start above it, near its centre (within a few mm), higher than the
+ * top. Down to `depth` inside; touches +X and −X, goes to the middle, touches +Y and −Y, goes to
+ * the middle, then +X and −X again from there: the first X chord need not pass through the centre,
+ * the second does. Up to the clear height over the centre at the end.
+ */
+export async function findBore(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0]): Promise<CentreResult> {
+  const no = centreRefusal('bore', s, job, start);
+  if (no) throw new Error(no);
+  const { r, nominal } = job;
+  const reach = nominal / 2 + 3;
+  const hint = `is the bore much bigger than Ø${nominal}, or the cutter not inside it?`;
+  const c = { x: start!.x, y: start!.y };
+  const across = async (axis: 'X' | 'Y'): Promise<number> => {
+    const k = axis === 'X' ? 'x' : 'y';
+    io.step(`Touching the wall, ${axis}`);
+    const plus = (await touch(io, axis, 1, reach, hint)) + r;
+    await io.moveTo({ [k]: c[k] });
+    const minus = (await touch(io, axis, -1, reach, hint)) - r;
+    c[k] = (plus + minus) / 2;
+    await io.moveTo({ [k]: c[k] });
+    return plus - minus;
+  };
+  await io.moveTo({ z: job.clear });
+  await io.moveTo(c);
+  await io.moveTo({ z: job.depth });
+  await across('X');
+  const dy = await across('Y');
+  const dx = await across('X');
+  await io.moveTo({ z: job.clear });
+  return { ...c, dx, dy, diameter: (dx + dy) / 2, round: Math.abs(dx - dy) };
+}
+
+/**
+ * The centre of a round boss: start above it, near its centre, higher than its top. Each side
+ * from outside (nominal radius + 5 mm + the cutter's radius out), down to `depth`, touching
+ * inwards, and up to the clear height before moving on: never over the boss below it. +X and −X,
+ * +Y and −Y through the middle found, then X again through the centre.
+ */
+export async function findBoss(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0]): Promise<CentreResult> {
+  const no = centreRefusal('boss', s, job, start);
+  if (no) throw new Error(no);
+  const { r, nominal } = job;
+  const out = nominal / 2 + 5 + r;
+  const reach = 5 + 3;
+  const hint = `is the boss much smaller than Ø${nominal}, or the start not over its centre?`;
+  const c = { x: start!.x, y: start!.y };
+  const side = async (axis: 'X' | 'Y', dir: 1 | -1): Promise<number> => {
+    const k = axis === 'X' ? 'x' : 'y';
+    await io.moveTo({ z: job.clear });
+    await io.moveTo({ ...c, [k]: c[k] + dir * out });
+    await io.moveTo({ z: job.depth });
+    const v = (await touch(io, axis, dir > 0 ? -1 : 1, reach, hint)) - dir * r;
+    await io.moveTo({ z: job.clear });
+    return v;
+  };
+  const across = async (axis: 'X' | 'Y'): Promise<number> => {
+    io.step(`Touching the side, ${axis}`);
+    const plus = await side(axis, 1);
+    const minus = await side(axis, -1);
+    c[axis === 'X' ? 'x' : 'y'] = (plus + minus) / 2;
+    return plus - minus;
+  };
+  await across('X');
+  const dy = await across('Y');
+  const dx = await across('X');
+  await io.moveTo(c);
+  return { ...c, dx, dy, diameter: (dx + dy) / 2, round: Math.abs(dx - dy) };
 }

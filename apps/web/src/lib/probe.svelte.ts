@@ -12,7 +12,7 @@ import { simWorld } from './simworld.ts';
 import { store } from './store.svelte.ts';
 import { tooling } from './tooling.svelte.ts';
 import { analyseSurface, type SurfaceResult } from './surface.ts';
-import { findAxis, refusal } from './probing.ts';
+import { findAxis, findBore, findBoss, refusal } from './probing.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -125,12 +125,17 @@ class Probe {
     return hit.mpos[i]! - wco[i]!;
   }
 
+  /** What refusal() looks at, now. */
+  #state(wants: readonly string[] = ['block']): Parameters<typeof refusal>[0] {
+    return { connected: machine.connected, state: machine.status?.state, stock: store.job.stock.kind, wants, job: machine.job, spindle: machine.status?.spindle ?? 0, tested: machine.probeTested, touching: this.touching };
+  }
+
   async #run<T>(name: string, f: () => Promise<T>, wants: readonly string[] = ['block']): Promise<T | null> {
     if (this.busy) return null;
     this.error = '';
     this.result = '';
     this.#stop = false;
-    const no = refusal({ connected: machine.connected, state: machine.status?.state, stock: store.job.stock.kind, wants, job: machine.job, spindle: machine.status?.spindle ?? 0, tested: machine.probeTested, touching: this.touching });
+    const no = refusal(this.#state(wants));
     if (no) {
       this.error = no;
       return null;
@@ -307,6 +312,28 @@ class Probe {
       await this.#moveTo({ x: 0, y: 0 });
       const ang = (a * 180) / Math.PI;
       this.result = `Work zero on the corner (it was ${(cx).toFixed(3)}, ${(cy).toFixed(3)}, ${(top - stock.top).toFixed(3)} off). The front edge is ${Math.abs(ang) < 0.05 ? 'square to X' : `turned ${ang.toFixed(2)}° against X: square the block, or the cuts will be turned against it by as much`}.`;
+    });
+  }
+
+  /**
+   * The centre of a round bore or boss of nominal Ø `nominal` as X0 Y0 (probing.ts, findBore /
+   * findBoss), clip on the stock: start above the top, over its centre. Touches `depth` mm below
+   * the stock top; Z zero is not changed. Reports the diameter and how far out of round it is.
+   */
+  async findCentre(kind: 'bore' | 'boss', nominal: number, depth: number, toolDiameter: number): Promise<void> {
+    await this.#run(kind === 'bore' ? 'Finding the bore' : 'Finding the boss', async () => {
+      const stock = store.job.stock as Extract<typeof store.job.stock, { kind: 'block' }>;
+      if (machine.simulated) {
+        simWorld.toolDiameter = toolDiameter;
+        simWorld.plate = null;
+      }
+      const [x, y, z] = this.#wpos();
+      const io = { moveTo: (p: Partial<{ x: number; y: number; z: number }>) => this.#moveTo(p), touch: (axis: 'X' | 'Y' | 'Z', dir: 1 | -1, dist: number) => this.#touch(axis, dir, dist), turn: () => Promise.reject(new Error('No turning here.')), step: (text: string) => (this.step = text) };
+      const f = await (kind === 'bore' ? findBore : findBoss)(io, { nominal, depth: stock.top - depth, clear: stock.top + 3, r: toolDiameter / 2 }, { x, y, z }, this.#state());
+      const wco = this.#wco();
+      await this.#do(`G10 L2 P1 X${fixed(wco[0] + f.x, 3)} Y${fixed(wco[1] + f.y, 3)}`);
+      await this.#settle();
+      this.result = `Centre set: Ø ${f.diameter.toFixed(2)} (X ${f.dx.toFixed(2)} / Y ${f.dy.toFixed(2)}), out of round ${f.round.toFixed(2)}. X0 Y0 moved by ${f.x.toFixed(3)}, ${f.y.toFixed(3)}; Z unchanged.`;
     });
   }
 

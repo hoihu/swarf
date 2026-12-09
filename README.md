@@ -305,7 +305,11 @@ block 0.37 mm low, tilted and turned 0.25°: Z to the micrometre, the corner to 
 to 0.001° (`scripts/check-probe.cjs`). Checking the top leaves out points under the job's
 obstacles; one where the way down is blocked (a strap over the edge) is left out and reported
 with the height it touched at, and a point far off the others (a chip) is reported and left out
-of the figures.
+of the figures. **The centre of a bore or a boss** (nominal Ø and probe depth typed): from above
+its centre, inside the bore or from outside the boss (lifting over it between the sides), it
+touches +X −X, +Y −Y through the middle found, then X again through the centre; X0 Y0 go on the
+centre (Z stays) and it tells the diameter along X and Y and how far out of round it is (nothing is
+compensated). A touch that finds nothing within its search distance stops it, no zero set.
 
 **Round stock in the rotary** (clip on the bar): "Find the axis" touches the front, the back and
 the top near the jaws and near the free end, turns A by 180° and touches them again, then the end
