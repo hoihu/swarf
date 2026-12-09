@@ -11,6 +11,8 @@ import { generateMill } from './ops/mill.ts';
 import { latheSafe, millSafeZ, rotaryOf } from './ops/context.ts';
 import { CamError, v, type Move, type Program, type Segment } from './program.ts';
 import { fillThread } from './standards.ts';
+import { simulate } from './check.ts';
+import { restMoves } from './rest.ts';
 import { OP_MACHINE, OP_TOOLS, cone, toolOf, type Job, type Operation, type Tool, type Vec3 } from './schema.ts';
 
 export interface Generated {
@@ -265,6 +267,10 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
     }
     // (an operation that fails is left out whole: where the tool and the part were stays as it was)
     const before0 = { at, angle };
+    // rest machining: the block as the operations before this one left it (round stock: the whole pocket)
+    const rest = 'rest' in op && op.rest;
+    if (rest && job.stock.kind !== 'block') diagnostics.push({ severity: 'note', code: 'REST_ROUND', message: `${opLabel(op)}: rest has no effect on round stock; the whole pocket is cut.`, opId });
+    const material = rest && job.stock.kind === 'block' ? simulate(job, program, Infinity, { part }).material : null;
     try {
       const moves: Move[] = [];
       // the operation once at each of its angles (a job that does not turn: once, as it is)
@@ -272,12 +278,16 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
         if (to !== null) moves.push(...turn(to));
         const ctx = { job, tool, cut, from: at, c: job.machine.clearance, faced, measure: i === k ? { part, dx } : undefined };
         let m = kind === 'lathe' ? generateLathe(op as never, ctx) : generateMill(op as never, ctx);
+        if (material && job.stock.kind === 'block' && 'zTop' in op)
+          m = restMoves(m, at, material, job, op, { r: (tool.diameter ?? 0) / 2, safeZ: millSafeZ(job), zTop: op.zTop ?? faced ?? job.stock.top, plunge: cut.plunge }) ?? m;
         if (job.machine.arcTolerance > 0) m = fitArcs(m, at, job.machine.arcTolerance, 2000, kind === 'lathe' ? 'zx' : 'xy');
         moves.push(...m);
         if (m.length) at = m.at(-1)!.to;
       }
       const label = i !== k ? opLabel(op) : part === 1 ? `${opLabel(op)}, to Ø${measure!.expected} for measuring` : `${opLabel(op)}, finish${dx ? ` (Ø ${dx > 0 ? '−' : '+'}${Math.abs(dx).toFixed(3)} as measured)` : ''}`;
       const seg: Segment = { opId, label, tool: tool.id, rpm: cut.rpm, moves };
+      if (material && !moves.some((m) => m.type !== 'rapid'))
+        diagnostics.push({ severity: 'note', code: 'REST_NOTHING_LEFT', message: `${opLabel(op)}: the operations before it left nothing this tool can reach, so it cuts nothing.`, opId });
       program.segments.push(seg);
       // (a flat on round stock is at its own angle: the top elsewhere stays the bar's)
       if (op.type === 'mill_face' && job.stock.kind === 'block') faced = op.z;

@@ -1095,6 +1095,10 @@
          "type": "number",
          "minimum": 0.05,
          "maximum": 0.4
+        },
+        "rest": {
+         "description": "only cut metal left by earlier ops, e.g. corners after a bigger end mill",
+         "type": "boolean"
         }
        },
        "required": [
@@ -1349,6 +1353,10 @@
          "type": "number",
          "minimum": 0.05,
          "maximum": 0.4
+        },
+        "rest": {
+         "description": "only cut metal left by earlier ops, e.g. corners after a bigger end mill",
+         "type": "boolean"
         }
        },
        "required": [
@@ -1788,6 +1796,10 @@
          "type": "number",
          "minimum": 0.05,
          "maximum": 0.4
+        },
+        "rest": {
+         "description": "only cut metal left by earlier ops, e.g. corners after a bigger end mill",
+         "type": "boolean"
         }
        },
        "required": [

@@ -577,7 +577,12 @@ at a thread's end) are left out rather than guessed at. Round stock in the rotar
 Select a pocket on the mill and its row says what it leaves inside its outline: "Left after this
 op: N mm², up to H mm high", with those cells drawn orange on the pocket floor in the preview:
 the corners a round cutter cannot reach, for a smaller tool to take. Metal less than 0.3 mm above
-the floor counts as clean; nothing is shown when nothing is left.
+the floor counts as clean; nothing is shown when nothing is left. Tick **Rest only (cut what
+earlier ops left)** on the smaller tool's pocket (`rest: true`) and it cuts just that: its usual
+passes, kept only where they take metal off, with a retract over the safe plane between the
+stretches. A pocket after a Ø10 with a Ø4 cuts about a fifth of the full Ø4 path and leaves the
+same 3 mm² in the corners. With nothing left in its reach it cuts nothing and says so; on round
+stock it has no effect.
 
 **The part contract** (lathe, diameters for now) holds the job to what the user said. Each entry
 of `intent` in the job file, `{ "kind": "diameter", "at": -10, "value": 12, "tol": 0.02, "source":
