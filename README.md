@@ -433,7 +433,7 @@ whole flow without hardware and is how it is tested.
 | Tool library | your own cutters, entered once: "Keep in the library" on a tool, "Add to the job" in any later job (lathe tools keep their stored offset in the tool post). Kept in this browser; saved and read as a file to move it |
 | Setup sheet | one printable page per job: stock, where the zero is, what holds the work, the tools in the order the program asks for them and how far each must reach, every operation with rpm, feed, depth and time, and when any switches an output, what each tool and operation switches and on which output, a drawing with the zero and the cuts; for round stock in the rotary also which way +A turns, the angles in the order they are cut and the height A turns at |
 | Pictures | a photo of a part or a hand sketch with dimensions, attached to a chat message: the assistant reads the written dimensions and proposes stock and operations |
-| Review | "Worth a look": what a machinist would stop at before running (order, slender tools and parts, holding, thin floors), computed with numbers; Review asks the assistant to weigh it. On the lathe, "What it will measure": the diameters, bores and lengths read from the material model (to ±0.05 mm, nose radius and thread flanks not modelled) |
+| Review | "Worth a look": what a machinist would stop at before running (order, slender tools and parts, holding, thin floors), computed with numbers; Review asks the assistant to weigh it. "What it will measure": on the lathe the diameters, bores and lengths read from the material model (to ±0.05 mm, nose radius and thread flanks not modelled); on the mill the top, each floor's depth and size, and the cut-out outline (to one cell) |
 | Camera checks | the cutter in the spindle after a change (diameter against the tool the job wants, tip against the zero), the bar in the chuck (diameter, stick-out, raw face against the job's stock) |
 | Chatter | the microphone tells a ring between the teeth's own tones from a clean cut, and offers the spindle speeds in step with it as spindle override |
 | Setups | a part in several clampings: the block turned (flipped, a face up), each setup with its own zero, operations, clamps and sheet page; points carried over a turn |
@@ -566,6 +566,13 @@ each chamfer, radius or taper as one entry from Ø to Ø, the bores, and the ove
 part-off. Hold it against the sketch. It is the material model's reading, not a measured part:
 Z to one slice (0.05 mm), and the tool's nose radius (which moves where a chamfer meets a
 diameter by a few tenths), chamfer detail finer than a slice and thread flanks are not modelled.
+
+On the mill (block stock) the same list reads the height map: the top (and whether it was faced
+all over), each floor cut below it as one entry, shallow to deep, with its depth and its size in X
+and Y (Ø where it is round to within two cells; holes through say so), and the outside size of a
+part cut out through the stock on tabs. X and Y are to one cell of the model (0.2 mm on a small
+block, coarser on a big one); floors narrower than five cells (chamfers, drill points, the ledge
+at a thread's end) are left out rather than guessed at. Round stock in the rotary gets no list.
 
 **The part contract** (lathe, diameters for now) holds the job to what the user said. Each entry
 of `intent` in the job file, `{ "kind": "diameter", "at": -10, "value": 12, "tol": 0.02, "source":

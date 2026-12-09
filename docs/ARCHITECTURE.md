@@ -148,8 +148,11 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
   **Run program**. Checks, the lint and the review (`cam/src/review.ts`, severity `note`) all
   report the one `Diagnostic` (`cam/src/diagnostic.ts`).
-- **What it will measure** (`cam/src/measure.ts`): the lathe only so far; the mill readout is
-  to follow.
+- **What it will measure** (`cam/src/measure.ts`): `measureLathe` reads the final
+  `LatheMaterial` slice by slice; `measureMill` reads a block's `MillMaterial` height map as
+  4-connected patches at one Z (±0.02), keeps those at least 5 cells wide, and calls the highest
+  the top. A top patch off the block's edge with most of its rim cut through is the outline.
+  Display only: nothing checks against it (the part contract below is the lathe's).
 - **The part contract** (`cam/src/intent.ts`): `Job.intent` lists stated dimensions (only
   `kind: 'diameter'` at a Z, lathe). `intentChecks(job, analysis)` reads the final `LatheMaterial`
   there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by
