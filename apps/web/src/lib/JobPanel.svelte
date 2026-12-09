@@ -9,7 +9,7 @@
   import SetupBar from './SetupBar.svelte';
   import { ui } from './ui.svelte.ts';
   import { download as saveAs, fileName, files, programName } from './files.svelte.ts';
-  import { LatheMaterial, applyTemplate, hasErrors, inLibrary, measureLathe, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
+  import { LatheMaterial, applyTemplate, hasErrors, inLibrary, measureLathe, measureMill, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
 
   type Tab = 'ops' | 'stock' | 'tools' | 'gcode';
   let tab = $state<Tab>('ops');
@@ -21,7 +21,11 @@
 
   const look = $derived(reviewJob(job, store.analysis));
   const measure = $derived(store.analysis.material instanceof LatheMaterial && job.operations.length ? measureLathe(store.analysis.material) : null);
+  const millMeasure = $derived(job.operations.length ? measureMill(store.analysis.material) : null);
+  /** The mill list is capped: the deepest and the smallest come last. */
+  const MILL_LINES = 12;
   const z2 = (z: number) => `Z${z.toFixed(2)}`;
+  const xy = (v: number) => v.toFixed(1);
   const stepLine = (s: LatheStep) => (s.kind === 'cylinder' ? `Ø${s.d.toFixed(2)}` : `Ø${s.d.toFixed(2)} → Ø${s.dEnd.toFixed(2)} (chamfer, radius or taper)`) + ` ${z2(s.zFrom)} → ${z2(s.zTo)}, ${s.length.toFixed(2)} long`;
 
   // another job (File menu, the assistant): half-typed values belong to the old one
@@ -313,6 +317,20 @@
             <li>Length {measure.length.toFixed(2)} ({z2(measure.faceZ)} → {z2(measure.backZ)}{measure.partedOff ? ', parted off' : ', to the chuck: nothing parts it off'})</li>
             {#each measure.outside as s, i (i)}<li>{stepLine(s)}</li>{/each}
             {#each measure.bore as s, i (i)}<li>Bore {stepLine(s)}</li>{/each}
+          </ul>
+        </details>
+      {/if}
+      {#if millMeasure}
+        <details class="add look">
+          <summary>What it will measure</summary>
+          <p class="muted small">{millMeasure.note}</p>
+          <ul>
+            <li>Top {z2(millMeasure.top.z)}{millMeasure.top.faced ? ', faced all over' : ': the raw top, not faced all over'}</li>
+            {#if millMeasure.outline}<li>Cut out {xy(millMeasure.outline.w)} × {xy(millMeasure.outline.l)} (X × Y)</li>{/if}
+            {#each millMeasure.levels.slice(0, MILL_LINES) as l, i (i)}
+              <li>{l.round ? `Ø${xy(l.w)}` : `${xy(l.w)} × ${xy(l.l)}`} {l.through ? 'through' : `${l.depth.toFixed(2)} deep (${z2(l.z)})`} at X{xy(l.x)} Y{xy(l.y)}</li>
+            {/each}
+            {#if millMeasure.levels.length > MILL_LINES}<li>and {millMeasure.levels.length - MILL_LINES} more</li>{/if}
           </ul>
         </details>
       {/if}
