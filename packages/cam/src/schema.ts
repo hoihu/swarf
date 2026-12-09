@@ -402,6 +402,9 @@ const wallFinish = {
   direction: z.enum(['climb', 'conventional']).default('climb').describe('climb: the cutter rolls along the wall (best finish on a rigid machine); conventional: against it (kinder to a machine with backlash)'),
 };
 
+/** Rest machining (rest.ts): the pocket cut only where the operations before it left metal. */
+const rest = z.boolean().optional().describe('only cut metal left by earlier ops, e.g. corners after a bigger end mill');
+
 const adaptive = {
   strategy: z.enum(['rings', 'adaptive']).default('rings').describe('rings: passes parallel to the wall, level by level. adaptive: a small bite (see load) over the whole depth of the flutes, spreading from where the cutter comes down; easier on the cutter and a small machine in deep pockets'),
   load: z.number().min(0.05).max(0.4).default(0.15).describe('adaptive: the bite beside the cutter, as a fraction of its diameter'),
@@ -418,6 +421,7 @@ const MillPocketRect = z.object({
   rampAngle,
   ...wallFinish,
   ...adaptive,
+  rest,
 });
 
 const circles = z.object({ shape: z.string(), diameter: pos }).optional().describe('Instead of typed centres: the circles of this Ø in an imported drawing (shape id), as its summary lists them; the operation is done at each');
@@ -444,6 +448,7 @@ const MillPocketCircle = z.object({
   rampAngle,
   ...wallFinish,
   ...adaptive,
+  rest,
 });
 
 const MillContourRect = z.object({
@@ -512,6 +517,7 @@ const MillPocket = z.object({
   stepover: z.number().gt(0).max(1).default(0.45),
   ...shapeEntry,
   ...adaptive,
+  rest,
 });
 
 const holes = z.array(z.object({ x: mm, y: mm })).min(1);

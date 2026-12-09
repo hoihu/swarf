@@ -153,12 +153,20 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   4-connected patches at one Z (±0.02), keeps those at least 5 cells wide, and calls the highest
   the top. A top patch off the block's edge with most of its rim cut through is the outline.
   Display only: nothing checks against it (the part contract below is the lathe's).
-- **What a pocket leaves** (`cam/src/rest.ts`, first step of rest machining): `leftAfter` runs
+- **What a pocket leaves, and rest machining** (`cam/src/rest.ts`): `leftAfter` runs
   the material model to the end of the selected pocket (rect, circle, drawing) and `restLeft`
   lists the height-map cells inside its outline (shrunk by half a cell; islands excluded) still
   more than `REST_MARGIN` (0.3 mm) above its floor: area, highest metal, extent. Computed after
-  the operation, so it is what a smaller tool would take next. Display only: no toolpath, check
-  or G-code reads it; round stock gives null.
+  the operation, so it is what a smaller tool would take next.
+  A pocket with `rest: true` cuts only that: `generate` simulates the program so far and
+  `restMoves` filters the pocket's own generated moves (no second pocket algorithm). Straight
+  feeds are judged in pieces one tool radius long, from the very points and distance test the
+  material model cuts with, against the cells inside the outline (0.01 mm in from it) more than
+  `REST_MARGIN` above the floor and above the move; pieces that cut nothing are dropped. Between
+  kept stretches: straight up to the safe plane, over, rapid to 1 mm above the top, plunge feed
+  down onto the end of a move that cut nothing; a dropped stretch shorter than that detour is cut
+  as generated. Nothing in reach: no moves and the note `REST_NOTHING_LEFT`. Round stock: no
+  effect, note `REST_ROUND`. The checks, lint and `runnable` see the result like any other moves.
 - **The part contract** (`cam/src/intent.ts`): `Job.intent` lists stated dimensions (only
   `kind: 'diameter'` at a Z, lathe). `intentChecks(job, analysis)` reads the final `LatheMaterial`
   there and gives `INTENT_OFF` (an error, so it blocks like every check error) when the Ø is off by

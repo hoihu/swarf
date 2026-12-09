@@ -64,6 +64,7 @@ const LABELS: Record<string, [string, string?]> = {
   zBottom: ['Bottom Z', 'mm'],
   zTop: ['Top Z', 'mm'],
   follow: ['Follow the measured top', ''],
+  rest: ['Rest only (cut what earlier ops left)', ''],
   side: ['Side'],
   points: ['Points'],
   entry: ['Entry'],
