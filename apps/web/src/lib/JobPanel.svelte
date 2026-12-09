@@ -280,6 +280,7 @@
             {#if store.selected === op.id}
               <div class="detail">
                 {#each ds as d, k (k)}<p class="diag {d.severity}">{d.message}</p>{/each}
+                {#if store.left}<p class="small left">Left after this op: {store.left.area.toFixed(1)} mm², up to {store.left.height.toFixed(1)} mm high (corners a smaller tool would reach)</p>{/if}
                 <SchemaForm
                   fields={opFields(op.type, job, draft?.id === op.id ? draft.value : (op as Record<string, unknown>))}
                   value={draft?.id === op.id ? draft.value : (op as Record<string, unknown>)}
@@ -522,6 +523,7 @@
   .diag { margin: 4px 0; padding: 6px 9px; border-radius: 6px; font-size: 12.5px; white-space: pre-wrap; font-family: inherit; }
   .diag.error { background: var(--err-soft); color: var(--err); }
   .diag.warning { background: var(--warn-soft); color: var(--warn); }
+  .left { margin: 4px 0; padding-left: 7px; border-left: 3px solid #ff8a1f; }
   .add { margin-top: 12px; }
   .drawings { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .drawing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px dashed var(--line-2); border-radius: 8px; padding: 6px 8px; }

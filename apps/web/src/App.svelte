@@ -111,7 +111,7 @@
     <div class="pane-left for-job"><JobPanel /></div>
     <div class="pane-left for-machine"><div class="scroll"><MachinePanel /></div></div>
     <div class="pane-view">
-      <Viewer job={store.job} program={store.analysis.program} selected={store.selected} {live} {liveTool} {fixtures} spindle={machine.status?.spindle ?? 0} liveCoolant={!!machine.status?.acc && /[FM]/.test(machine.status.acc)} stopAt={machine.connected ? machine.stopAt : null} />
+      <Viewer job={store.job} program={store.analysis.program} selected={store.selected} left={store.left} {live} {liveTool} {fixtures} spindle={machine.status?.spindle ?? 0} liveCoolant={!!machine.status?.acc && /[FM]/.test(machine.status.acc)} stopAt={machine.connected ? machine.stopAt : null} />
       {#if camera.running && camera.view === 'camera'}<CameraView />{/if}
     </div>
     <div class="pane-right for-job"><Chat onSettings={() => (settings = true)} /></div>

@@ -28,6 +28,13 @@ function shapeById(job: Job, id: string): Shape {
 /** A point as drawn, on the stock: where the shape is placed. */
 const placed = (sh: Shape, x: number, y: number): Pt => [x + sh.at.x, y + sh.at.y];
 
+/** A drawing's paths as placed on the stock: its closed loops and its open lines. */
+export function shapeLoops(job: Job, id: string): { closed: Loop[]; open: Pt[][] } {
+  const sh = shapeById(job, id);
+  const moved = sh.paths.map((p) => ({ closed: p.closed, pts: dedupe(p.pts.map(([x, y]) => placed(sh, x, y)), p.closed) }));
+  return { closed: moved.filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts), open: moved.filter((p) => !p.closed || p.pts.length < 3).map((p) => p.pts) };
+}
+
 type Pattern = Extract<Operation, { type: 'mill_drill' }>['pattern'];
 
 /** A pattern's centres: a bolt circle from startAngle counter-clockwise, or a grid row by row. */
@@ -216,11 +223,7 @@ export function generateMill(given: MillOp, ctx: OpContext): Move[] {
   };
 
   /** A shape's paths on the stock (closed loops and open paths), or an error naming what is missing. */
-  const shapeOf = (id: string): { closed: Loop[]; open: Pt[][] } => {
-    const sh = shapeById(job, id);
-    const moved = sh.paths.map((p) => ({ closed: p.closed, pts: dedupe(p.pts.map(([x, y]) => placed(sh, x, y)), p.closed) }));
-    return { closed: moved.filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts), open: moved.filter((p) => !p.closed || p.pts.length < 3).map((p) => p.pts) };
-  };
+  const shapeOf = (id: string) => shapeLoops(job, id);
 
   /** Start each loop at the vertex nearest to `near` (shorter links, predictable ramps). */
   const startNear = (l: Loop, near: Pt): Loop => {

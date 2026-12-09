@@ -8,6 +8,7 @@ export { lintGcode } from './lint-gcode.ts';
 export { runnable, type Runnable, type Refused } from './pipeline.ts';
 export { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';
 export { measureLathe, measureMill, type LatheStep } from './measure.ts';
+export { leftAfter, type RestLeft } from './rest.ts';
 export { emit, fixed, roundTo, type Emitted } from './emit.ts';
 export { coolantOn } from './outputs.ts';
 export { MILL_TOOLS, EXAMPLES, emptyJob, millWithRotary } from './presets.ts';
