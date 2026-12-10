@@ -162,6 +162,12 @@ export const Tool = z.object({
   angle: z.number().min(20).max(160).optional(),
   /** Pointed cutters: the flat at the very tip, mm across (default 0: a sharp point). */
   tipDiameter: z.number().min(0).optional(),
+  /**
+   * Endmill: the radius of the corners at its tip, mm (absent or 0: a flat end mill; half the
+   * diameter: a ball end mill; between: a bull nose). The paths stay at the tip: a floor keeps it
+   * where it meets a wall.
+   */
+  cornerRadius: z.number().min(0).optional().describe('End mill: corner radius at the tip, mm (0 or absent: flat; half the diameter: ball; between: bull nose). Paths stay at the tip'),
   /** Endmill can plunge straight down. */
   centerCutting: z.boolean().optional(),
   /**
@@ -190,6 +196,10 @@ export const Tool = z.object({
     .max(4)
     .optional()
     .describe("Ids of the machine's functions this tool switches on while it cuts (flood, mist, air, … or one the machine defines; the job state lists them); absent or []: dry. Never rotary_clamp: only a turn of A switches that"),
+}).superRefine((t, ctx) => {
+  if (t.cornerRadius === undefined) return;
+  if (t.type !== 'endmill') ctx.addIssue({ code: 'custom', path: ['cornerRadius'], message: 'a corner radius is for end mills only' });
+  else if (t.diameter !== undefined && t.cornerRadius > t.diameter / 2 + 1e-9) ctx.addIssue({ code: 'custom', path: ['cornerRadius'], message: `a corner radius is at most half the diameter (${t.diameter / 2} mm: a ball end mill)` });
 });
 export type Tool = z.infer<typeof Tool>;
 

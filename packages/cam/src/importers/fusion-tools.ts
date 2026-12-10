@@ -2,7 +2,7 @@
  * A Fusion 360 tool library (JSON, `{ "data": [ … ] }`; many vendors publish theirs this way) →
  * mill tools for swarf's library. Geometry only: the file's speeds and feeds are left behind,
  * swarf works them out from the material and the machine. A tool swarf cannot draw and check as
- * it is (ball and bull nose end mills, holders, lathe tools, …) is skipped with the reason, and so
+ * it is (holders, lathe tools, …) is skipped with the reason, and so
  * is one whose values do not fit the tool schema: nothing is rounded or clamped to make it fit.
  */
 import { z } from 'zod';
@@ -58,7 +58,7 @@ function toTool(raw: unknown): LibraryTool | string {
   if (!p.success) return `not a tool as Fusion writes one (${issue(p.error)})`;
   const f = p.data;
   const type = f.type.trim().toLowerCase();
-  const kind = kindOf(type, f.geometry?.RE);
+  const kind = kindOf(type);
   if ('why' in kind) return kind.why;
   const scale = MM[f.unit ?? ''];
   if (!scale) return `unit "${f.unit ?? '(none)'}": swarf reads millimeters and inches`;
@@ -73,6 +73,10 @@ function toTool(raw: unknown): LibraryTool | string {
     flutes: g.NOF,
     fluteLength: len(g.LCF),
   };
+  // ball, bull nose, a flat end mill with RE: an end mill with corners that radius (a ball: half its Ø when RE is not given)
+  const re = type === 'ball end mill' ? (g.RE ?? g.DC / 2) : g.RE;
+  if (type === 'bull nose end mill' && !re) return 'no corner radius (RE)';
+  if (kind.type === 'endmill' && re) tool.cornerRadius = len(re);
   if (type === 'spot drill') Object.assign(tool, { angle: g.SIG ?? 90, tipDiameter: 0 });
   if (type === 'chamfer mill') {
     if (g.TA === undefined) return 'no taper angle (TA)';
@@ -85,11 +89,10 @@ function toTool(raw: unknown): LibraryTool | string {
   return t.success ? t.data : `does not fit swarf's tool (${issue(t.error)})`;
 }
 
-function kindOf(type: string, re: number | undefined): { type: Tool['type'] } | { why: string } {
-  if (type === 'flat end mill') return re ? { why: `corner radius ${re}: swarf has no corner radius on an end mill yet, it would draw and check it as a sharp corner` } : { type: 'endmill' };
+function kindOf(type: string): { type: Tool['type'] } | { why: string } {
+  if (type === 'flat end mill' || type === 'ball end mill' || type === 'bull nose end mill') return { type: 'endmill' };
   if (type === 'drill') return { type: 'drill' };
   if (type === 'spot drill' || type === 'chamfer mill') return { type: 'chamfer' };
-  if (type === 'ball end mill' || type === 'bull nose end mill') return { why: `${type}: swarf has no corner radius on an end mill yet, it would draw and check it as a flat one` };
   if (type === 'holder') return { why: 'a holder, not a cutter (give the holder on the tool in swarf)' };
   if (type === 'probe') return { why: 'a probe, not a cutter' };
   if (/^turning|^boring bar/.test(type)) return { why: `${type}: a lathe tool, only mill tools are imported` };

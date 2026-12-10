@@ -1,9 +1,10 @@
 /**
  * A coarse material model, good enough to catch rapids into material and too-deep cuts, and to
  * show the part in the preview. Lathe: outer radius and bore radius per Z slice (1D). Mill: a
- * height map over the block (2.5D, flat tools). The tool is a simple footprint: turning tool =
+ * height map over the block (2.5D). The tool is a simple footprint: turning tool =
  * the tip plus its cutting edge behind it (+Z), grooving blade = its width towards the chuck,
- * drill/endmill = a disc. Nose radius and drill point angle are ignored.
+ * drill/endmill = a disc, rounded at its rim by an end mill's corner radius, a cone for a
+ * pointed cutter. Nose radius and drill point angle are ignored.
  */
 import { arcPoints, type Move } from './program.ts';
 import { cone, type Stock, type Tool, type Vec3 } from './schema.ts';
@@ -164,9 +165,19 @@ export class LatheMaterial {
 
 /**
  * How far above its tip a cutter's cutting surface is at a distance from its axis (given
- * squared): null for a flat end mill (nothing); a pointed cutter rises as a cone from its tip flat.
+ * squared): null for a flat end mill (nothing); a pointed cutter rises as a cone from its tip
+ * flat; an end mill with a corner radius (bull nose, ball) along a quarter circle at its rim.
  */
 function lifter(tool: Tool): ((d2: number) => number) | null {
+  if (tool.type === 'endmill' && tool.cornerRadius) {
+    const R = (tool.diameter ?? 1) / 2;
+    const r = Math.min(tool.cornerRadius, R);
+    const flat = R - r;
+    return (d2) => {
+      const e = Math.sqrt(d2) - flat;
+      return e > 0 ? r - Math.sqrt(Math.max(0, r * r - e * e)) : 0;
+    };
+  }
   if (tool.type !== 'chamfer') return null;
   const { tan, tipR } = cone(tool);
   const slope = 1 / tan;
@@ -265,6 +276,7 @@ export class MillMaterial {
   engagement(p: Vec3, tool: Tool): number {
     let worst = 0;
     const c = this.cell;
+    // the cutter's own shape: what a corner radius left on a floor is not in its way next time
     const lift = lifter(tool);
     const { h: hs, nx, bottom } = this;
     const floor = Math.max(p.z + 0, bottom); // (+ 0: never a -0 in the map)

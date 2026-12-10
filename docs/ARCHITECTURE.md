@@ -80,7 +80,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   emitter writes it as `G0 A…` alone, says the angle again after rising to home at the start
   and at each tool change, and lints a rotary job's text with its rotary.
 - **Material model** (`cam/src/sim.ts`): lathe = outer and bore radius per 0.05 mm slice of Z;
-  mill = a height map; round stock = `RotaryMaterial`, a height map per angle of A started from
+  mill = a height map, cut with the cutter's own tip (flat, a pointed cutter's cone, an end
+  mill's corner radius; the checks' engagement uses the same shape, the holder stays a flat
+  cylinder); round stock = `RotaryMaterial`, a height map per angle of A started from
   the bar. Each map keeps its own cuts apart; when A comes to an angle after cuts at others, its
   map is sampled again from them (a point is metal if it lies under every angle's own cuts, turned
   into that angle's frame), so a hole drilled from 0° is air at 180°. To a grid cell, the top of

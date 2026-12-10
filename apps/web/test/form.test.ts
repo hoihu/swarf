@@ -87,6 +87,13 @@ describe('the holder and the spindle nose in the forms', () => {
     expect(toolFieldsFor(toolValue(EXAMPLES.lathe().tools[0]!), EXAMPLES.lathe().machine).map((f) => f.key)).not.toContain('holderDiameter');
   });
 
+  it('an end mill has a corner radius field, other tools do not', () => {
+    const [endmill, , drill, chamfer] = EXAMPLES.mill().tools;
+    const keys = (t: Tool) => toolFieldsFor(toolValue(t), EXAMPLES.mill().machine).map((f) => f.key);
+    expect(keys(endmill!)).toContain('cornerRadius');
+    for (const t of [drill!, chamfer!, EXAMPLES.lathe().tools[0]!]) expect(keys(t)).not.toContain('cornerRadius');
+  });
+
   it('the spindle nose in the mill\'s settings, empty is none', () => {
     const job = EXAMPLES.mill();
     expect(machineFields('mill').map((f) => f.key)).toContain('spindleNose');
