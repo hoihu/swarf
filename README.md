@@ -619,6 +619,16 @@ holder is measured once. "Save the library as a file" and "Add tools from a file
 another browser. Offsets are against that machine's reference tool: they mean nothing on another
 machine, and are wrong after the reference tool is reground or moved in its holder.
 
+**Tools from a Fusion 360 library.** On the mill, "Import Fusion library…" reads a Fusion 360
+tool library (`.json`, the format many tool makers publish) into your library: flat end mills,
+drills, spot drills and chamfer mills, with diameter, flutes, flute length, point angle and tip
+(inches become mm), named from the description, vendor and product id, numbered as in the file,
+HSS unless the file says carbide. Only the sizes come in: speeds and feeds are swarf's, from the
+material and your machine, never the vendor's. Ball and bull nose end mills (swarf has no corner
+radius on an end mill yet), holders, probes, lathe tools and other kinds are skipped, and so is a
+tool whose values do not fit or whose name is already in your library; the message lists each with
+the reason. Overall length and the holder are not taken: give the holder on the tool.
+
 **The setup sheet.** File → Setup sheet shows one page and prints it (or saves a PDF) through
 the browser's dialog: stock and material, the zero in words, the clamps and jaws the job knows of
 (on the lathe, where the jaws are and how close the tools come; on the rotary, which way +A turns, the angles in the order they are cut, as the machine is told them, and the height the tool rises to before A turns), your setup notes (Setup → How it is held, or tell the assistant), the tools in the order the program stops for them with a box to

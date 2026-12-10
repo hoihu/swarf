@@ -2,7 +2,7 @@
  * The job as a file (save, open) and the tool library: the user's own cutters, kept in this
  * browser, put into any job, and carried to another computer as a file.
  */
-import { Library, dropTool, jobFile, keepTool, libraryFile, openJobFile, openLibraryFile, takeTool, type MachineKind, type Tool } from '@swarf/cam';
+import { Library, dropTool, importFusionTools, inLibrary, jobFile, keepTool, libraryFile, openJobFile, openLibraryFile, takeTool, type MachineKind, type Tool } from '@swarf/cam';
 import { machine } from './machine.svelte.ts';
 import { load, save } from './persist.ts';
 import { store } from './store.svelte.ts';
@@ -110,6 +110,35 @@ class Files {
     const file = input.files?.[0];
     input.value = '';
     if (file) this.importLibrary(await file.text());
+  }
+  /**
+   * Add a Fusion 360 tool library's mill cutters (geometry only). A name the library already has
+   * is skipped, never replaced: the user's own tool stays as it is. How many came in.
+   */
+  importFusion(text: string): number {
+    try {
+      const r = importFusionTools(text);
+      let lib = $state.snapshot(this.library) as Library;
+      const skipped = [...r.skipped];
+      let n = 0;
+      for (const e of r.tools) {
+        if (inLibrary(lib, e.kind, e.tool.name)) skipped.push({ name: e.tool.name, reason: 'a tool of this name is already in the library' });
+        else (lib = keepTool(lib, e.kind, e.tool)), n++;
+      }
+      this.#keep(lib);
+      const why = skipped.map((s) => `${s.name}: ${s.reason}`).join('; ');
+      this.say(`${n} imported, ${skipped.length} skipped${why ? ` (${why})` : ''}. Speeds and feeds from swarf, not from the file.`, skipped.length > 0);
+      return n;
+    } catch (e) {
+      this.say(e instanceof Error ? e.message : String(e), true);
+      return 0;
+    }
+  }
+  async importFusionFrom(e: Event): Promise<void> {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) this.importFusion(await file.text());
   }
 }
 

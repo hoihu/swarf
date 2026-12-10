@@ -474,6 +474,9 @@
       <div class="row">
         <button class="btn" disabled={!files.library.length} onclick={() => files.saveLibrary()}>Save the library as a file</button>
         <label class="btn">Add tools from a file<input type="file" accept=".json,application/json" onchange={(e) => files.importLibraryFrom(e)} hidden /></label>
+        {#if job.machine.kind === 'mill'}
+          <label class="btn" title="Mill cutters from a Fusion 360 tool library (.json): sizes only, speeds and feeds come from swarf">Import Fusion library…<input type="file" accept=".json,application/json" onchange={(e) => files.importFusionFrom(e)} hidden /></label>
+        {/if}
       </div>
     {:else if tab === 'gcode'}
       <div class="row">
