@@ -12,7 +12,7 @@ import { simWorld } from './simworld.ts';
 import { store } from './store.svelte.ts';
 import { tooling } from './tooling.svelte.ts';
 import { analyseSurface, type SurfaceResult } from './surface.ts';
-import { findAxis, findBore, findBoss, refusal } from './probing.ts';
+import { findAxis, findBore, findBoss, findCorner, refusal, type Clearance, type Toucher } from './probing.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -123,6 +123,16 @@ class Probe {
     await machine.request('G90');
     await this.#settle();
     return hit.mpos[i]! - wco[i]!;
+  }
+
+  /** The guarded moves and touches, for the routines in probing.ts (block stock: nothing turns). */
+  #io(): Toucher {
+    return { moveTo: (p) => this.#moveTo(p), touch: (axis, dir, dist) => this.#touch(axis, dir, dist), turn: () => Promise.reject(new Error('No turning here.')), step: (text) => (this.step = text) };
+  }
+
+  /** The job's clamps and jaws, to keep the routines clear of (probing.ts, keepClear). */
+  #clear(): Clearance {
+    return { obstacles: store.job.obstacles, margin: store.job.machine.clearance };
   }
 
   /** What refusal() looks at, now. */
@@ -265,52 +275,14 @@ class Probe {
         simWorld.toolDiameter = toolDiameter;
         simWorld.plate = null;
       }
-      const r = toolDiameter / 2;
       const [sx, sy, safe] = this.#wpos();
-      if (safe < stock.top + 2) throw new Error(`Start above the top (at least Z${stock.top + 2}), over the front-left corner.`);
-      // the top, a little inside the corner
-      this.step = 'Touching the top';
-      await this.#moveTo({ x: sx + 6, y: sy + 6 });
-      const top = await this.#touch('Z', -1, safe - stock.top + 6);
-      const depth = top - Math.min(3, stock.z / 3);
-      const clear = r + 6;
-      // the left side, once; the front side, twice
-      const side = async (at: { x: number; y: number }, axis: 'X' | 'Y'): Promise<number> => {
-        await this.#moveTo({ z: top + 3 });
-        await this.#moveTo(at);
-        await this.#moveTo({ z: depth });
-        const v = await this.#touch(axis, 1, 12);
-        await this.#moveTo({ z: top + 3 });
-        return v + r;
-      };
-      this.step = 'Touching the left side';
-      const yl = sy + 8;
-      const xl = await side({ x: sx - clear, y: yl }, 'X');
-      this.step = 'Touching the front side (1 of 2)';
-      const x1 = sx + 8;
-      const y1 = await side({ x: x1, y: sy - clear }, 'Y');
-      this.step = 'Touching the front side (2 of 2)';
-      const x2 = sx + Math.min(stock.x - 16, 50);
-      const y2 = await side({ x: x2, y: sy - clear }, 'Y');
-      // the front edge's direction; the left edge square to it, through the touched point
-      const a = Math.atan2(y2 - y1, x2 - x1);
-      const d: [number, number] = [Math.cos(a), Math.sin(a)];
-      // corner = front line ∩ left line: p1 + t d = pl + s (−d_y, d_x)
-      const p1: [number, number] = [x1, y1];
-      const pl: [number, number] = [xl, yl];
-      const nrm: [number, number] = [-d[1], d[0]];
-      const den = d[0] * nrm[1] - d[1] * nrm[0];
-      const t = ((pl[0] - p1[0]) * nrm[1] - (pl[1] - p1[1]) * nrm[0]) / den;
-      const cx = p1[0] + t * d[0];
-      const cy = p1[1] + t * d[1];
-      // the touch on the left side was at yl, not at the corner: correct for the angle
-      this.corner = { corner: [cx, cy, top], angle: (a * 180) / Math.PI };
+      const { x: cx, y: cy, z: top, angle: ang } = await findCorner(this.#io(), stock, toolDiameter / 2, { x: sx, y: sy, z: safe }, this.#clear());
+      this.corner = { corner: [cx, cy, top], angle: ang };
       const wco = this.#wco();
       await this.#do(`G10 L2 P1 X${fixed(wco[0] + cx, 3)} Y${fixed(wco[1] + cy, 3)} Z${fixed(wco[2] + top - stock.top, 3)}`);
       await this.#settle();
       await this.#moveTo({ z: stock.top + 5 });
       await this.#moveTo({ x: 0, y: 0 });
-      const ang = (a * 180) / Math.PI;
       this.result = `Work zero on the corner (it was ${(cx).toFixed(3)}, ${(cy).toFixed(3)}, ${(top - stock.top).toFixed(3)} off). The front edge is ${Math.abs(ang) < 0.05 ? 'square to X' : `turned ${ang.toFixed(2)}° against X: square the block, or the cuts will be turned against it by as much`}.`;
     });
   }
@@ -328,8 +300,7 @@ class Probe {
         simWorld.plate = null;
       }
       const [x, y, z] = this.#wpos();
-      const io = { moveTo: (p: Partial<{ x: number; y: number; z: number }>) => this.#moveTo(p), touch: (axis: 'X' | 'Y' | 'Z', dir: 1 | -1, dist: number) => this.#touch(axis, dir, dist), turn: () => Promise.reject(new Error('No turning here.')), step: (text: string) => (this.step = text) };
-      const f = await (kind === 'bore' ? findBore : findBoss)(io, { nominal, depth: stock.top - depth, clear: stock.top + 3, r: toolDiameter / 2 }, { x, y, z }, this.#state());
+      const f = await (kind === 'bore' ? findBore : findBoss)(this.#io(), { nominal, depth: stock.top - depth, clear: stock.top + 3, r: toolDiameter / 2 }, { x, y, z }, this.#state(), this.#clear());
       const wco = this.#wco();
       await this.#do(`G10 L2 P1 X${fixed(wco[0] + f.x, 3)} Y${fixed(wco[1] + f.y, 3)}`);
       await this.#settle();

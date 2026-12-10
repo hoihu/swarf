@@ -4,6 +4,7 @@
  * the machine", steps 2 to 4); the centre of a bore or a boss as X0 Y0. probe.svelte.ts runs them with the guarded G38 moves; the tests with
  * the simulated bar.
  */
+import { intoObstacle, samplePath, type Job } from '@swarf/cam';
 
 /** Why a probing routine must not start now, or null. */
 export function refusal(s: { connected: boolean; state?: string; stock: string; wants: readonly string[]; job: string; spindle: number; tested: boolean; touching: boolean }): string | null {
@@ -15,6 +16,53 @@ export function refusal(s: { connected: boolean; state?: string; stock: string; 
   if (!s.tested) return 'Test the circuit first: hold the plate (or the clip) against the cutter until the probe input reads closed. With a broken wire the cutter would not stop at the plate.';
   if (s.touching) return 'The probe input is closed already: is the plate or the clip touching the cutter?';
   return null;
+}
+
+/** What the job knows stands on the table (work coordinates as the zero being probed will put them), and how far to keep from it (the machine's clearance). */
+export interface Clearance {
+  obstacles: readonly Job['obstacles'][number][];
+  margin: number;
+}
+
+type P = { x: number; y: number; z: number };
+
+/**
+ * A routine's moves checked before any is made: `run` on the part as the routine expects to find
+ * it (`solid`: the cutter, tip at p, touches it), with the new X0 Y0 where it starts. Every move, and
+ * each touch's whole search plus the 1 mm the slow second touch may go beyond, swept with the
+ * clamp check of the toolpaths, the cutter grown by the margin. Throws, naming the obstacle and the
+ * move, if one is in the way.
+ */
+async function keepClear(clear: Clearance | undefined, start: P, r: number, solid: (p: P) => boolean, run: (io: Toucher) => Promise<unknown>): Promise<void> {
+  if (!clear?.obstacles.length) return;
+  const p = { ...start };
+  let step = 'Getting into position';
+  const job = (q: P) => ({ x: q.x - start.x, y: q.y - start.y, z: q.z });
+  const at = (q: P) => `X${q.x.toFixed(2)} Y${q.y.toFixed(2)} Z${q.z.toFixed(2)}`;
+  const sweep = (to: P, what: string) => {
+    for (const q of [p, ...samplePath(p, { type: 'feed', to, f: 0 }, 0.1)].map(job)) {
+      const o = clear.obstacles.find((o) => intoObstacle(q, r + clear.margin, o));
+      if (o) throw new Error(`${o.name} (X${o.x0}…${o.x1} Y${o.y0}…${o.y1}, up to Z${o.top}) is in the way: ${step[0]!.toLowerCase()}${step.slice(1)}, ${what}, the cutter would pass closer than ${clear.margin} mm to it near ${at(q)} (X0 Y0 where it starts). Nothing has moved: take it out of the way, start elsewhere or set this zero by hand.`);
+    }
+  };
+  await run({
+    async moveTo(to) {
+      const q = { ...p, ...to };
+      sweep(q, `going to ${at(job(q))}`);
+      Object.assign(p, q);
+    },
+    async touch(axis, dir, dist) {
+      const k = axis.toLowerCase() as 'x' | 'y' | 'z';
+      sweep({ ...p, [k]: p[k] + dir * (dist + 1) }, `touching ${dir > 0 ? '+' : '−'}${axis}`);
+      let t = 0;
+      while (t < dist && !solid({ ...p, [k]: p[k] + dir * t })) t += 0.01;
+      const hit = p[k] + dir * t;
+      p[k] = hit - dir;
+      return hit;
+    },
+    turn: () => Promise.reject(new Error('No turning here.')),
+    step: (text) => (step = text),
+  });
 }
 
 /** The moves a routine is made of (work coordinates). */
@@ -110,6 +158,69 @@ export async function findAxis(io: Toucher, stock: { diameter: number; length: n
   return { x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2, z, end, diameter, off, skew };
 }
 
+/** The front-left corner and the top (work coordinates before the new zero); the front edge against X, degrees (counter-clockwise positive). */
+export interface CornerResult {
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+}
+
+/**
+ * The front-left corner of a block (stock itself, clip on it): start with the cutter above the
+ * corner, within a few millimetres, higher than the top. Touches the top, the left side once and
+ * the front side twice (for its angle), each side from r + 6 mm out.
+ */
+export async function findCorner(io: Toucher, stock: { x: number; y: number; z: number; top: number }, r: number, start: P, clear?: Clearance): Promise<CornerResult> {
+  const { x: sx, y: sy, z: safe } = start;
+  if (safe < stock.top + 2) throw new Error(`Start above the top (at least Z${stock.top + 2}), over the front-left corner.`);
+  // planned on the block with its corner under the start, and the way back to the new X0 Y0 after (probe.svelte.ts)
+  const block = (q: P) => q.z <= stock.top && q.z >= stock.top - stock.z && q.x > sx - r && q.x < sx + stock.x + r && q.y > sy - r && q.y < sy + stock.y + r;
+  await keepClear(clear, start, r, block, async (plan) => {
+    await corner(plan, stock, r, start);
+    await plan.moveTo({ z: stock.top + 5 });
+    await plan.moveTo({ x: sx, y: sy });
+  });
+  return corner(io, stock, r, start);
+}
+
+async function corner(io: Toucher, stock: { x: number; z: number; top: number }, r: number, start: P): Promise<CornerResult> {
+  const { x: sx, y: sy, z: safe } = start;
+  // the top, a little inside the corner
+  io.step('Touching the top');
+  await io.moveTo({ x: sx + 6, y: sy + 6 });
+  const top = await io.touch('Z', -1, safe - stock.top + 6);
+  const depth = top - Math.min(3, stock.z / 3);
+  const clear = r + 6;
+  // the left side, once; the front side, twice
+  const side = async (at: { x: number; y: number }, axis: 'X' | 'Y'): Promise<number> => {
+    await io.moveTo({ z: top + 3 });
+    await io.moveTo(at);
+    await io.moveTo({ z: depth });
+    const v = await io.touch(axis, 1, 12);
+    await io.moveTo({ z: top + 3 });
+    return v + r;
+  };
+  io.step('Touching the left side');
+  const yl = sy + 8;
+  const xl = await side({ x: sx - clear, y: yl }, 'X');
+  io.step('Touching the front side (1 of 2)');
+  const x1 = sx + 8;
+  const y1 = await side({ x: x1, y: sy - clear }, 'Y');
+  io.step('Touching the front side (2 of 2)');
+  const x2 = sx + Math.min(stock.x - 16, 50);
+  const y2 = await side({ x: x2, y: sy - clear }, 'Y');
+  // the front edge's direction; the left edge square to it, through the touched point
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  const d: [number, number] = [Math.cos(a), Math.sin(a)];
+  // corner = front line ∩ left line: p1 + t d = pl + s (−d_y, d_x)
+  const nrm: [number, number] = [-d[1], d[0]];
+  const den = d[0] * nrm[1] - d[1] * nrm[0];
+  const t = ((xl - x1) * nrm[1] - (yl - y1) * nrm[0]) / den;
+  // the touch on the left side was at yl, not at the corner: corrected for the angle
+  return { x: x1 + t * d[0], y: y1 + t * d[1], z: top, angle: (a * 180) / Math.PI };
+}
+
 export interface CentreResult {
   /** The centre, work coordinates before the new zero. */
   x: number;
@@ -160,13 +271,18 @@ async function touch(io: Toucher, axis: 'X' | 'Y', dir: 1 | -1, dist: number, hi
  * the middle, then +X and −X again from there: the first X chord need not pass through the centre,
  * the second does. Up to the clear height over the centre at the end.
  */
-export async function findBore(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0]): Promise<CentreResult> {
+export async function findBore(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0], clear?: Clearance): Promise<CentreResult> {
   const no = centreRefusal('bore', s, job, start);
   if (no) throw new Error(no);
+  await keepClear(clear, start!, job.r, (q) => q.z < job.clear && Math.hypot(q.x - start!.x, q.y - start!.y) + job.r >= job.nominal / 2, (plan) => bore(plan, job, start!));
+  return bore(io, job, start!);
+}
+
+async function bore(io: Toucher, job: CentreJob, start: P): Promise<CentreResult> {
   const { r, nominal } = job;
   const reach = nominal / 2 + 3;
   const hint = `is the bore much bigger than Ø${nominal}, or the cutter not inside it?`;
-  const c = { x: start!.x, y: start!.y };
+  const c = { x: start.x, y: start.y };
   const across = async (axis: 'X' | 'Y'): Promise<number> => {
     const k = axis === 'X' ? 'x' : 'y';
     io.step(`Touching the wall, ${axis}`);
@@ -193,14 +309,19 @@ export async function findBore(io: Toucher, job: CentreJob, start: Start, s: Par
  * inwards, and up to the clear height before moving on: never over the boss below it. +X and −X,
  * +Y and −Y through the middle found, then X again through the centre.
  */
-export async function findBoss(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0]): Promise<CentreResult> {
+export async function findBoss(io: Toucher, job: CentreJob, start: Start, s: Parameters<typeof refusal>[0], clear?: Clearance): Promise<CentreResult> {
   const no = centreRefusal('boss', s, job, start);
   if (no) throw new Error(no);
+  await keepClear(clear, start!, job.r, (q) => q.z < job.clear && Math.hypot(q.x - start!.x, q.y - start!.y) < job.nominal / 2 + job.r, (plan) => boss(plan, job, start!));
+  return boss(io, job, start!);
+}
+
+async function boss(io: Toucher, job: CentreJob, start: P): Promise<CentreResult> {
   const { r, nominal } = job;
   const out = nominal / 2 + 5 + r;
   const reach = 5 + 3;
   const hint = `is the boss much smaller than Ø${nominal}, or the start not over its centre?`;
-  const c = { x: start!.x, y: start!.y };
+  const c = { x: start.x, y: start.y };
   const side = async (axis: 'X' | 'Y', dir: 1 | -1): Promise<number> => {
     const k = axis === 'X' ? 'x' : 'y';
     await io.moveTo({ z: job.clear });

@@ -240,7 +240,6 @@ Tier 2, toward everyday use (done: forms, MCP for Claude Code, the app chat answ
 Code, Copilot CLI, Codex CLI or OpenCode headless, multi-start threads, lathe arcs as G18 G2/G3, a material library for speeds and feeds, streaming over Web Serial, planner time estimate, ramp/helix entry, nose radius on
 chamfers, external and internal threading as G33 passes, boring, lathe profiles, contour tabs, WebSocket streaming, running through ncSender over its REST API, a review card per assistant turn, DXF/SVG import with contours and pockets of any outline, lathe profiles from drawings, arc fitting, bores and bosses probed as XY datums):
 - A thread pull-out (G33 with X moving), internal profiles.
-- Probing: the corner routine to keep clear of known obstacles (it touches the sides 6 mm out, where low edge clamps sit).
 
 Tier 3 (only by reusing libraries): STEP import (build123d / OpenCascade), 3D finishing.
 Adaptive clearing exists in a simple form (`cam/src/ops/adaptive.ts`: fronts grown from the

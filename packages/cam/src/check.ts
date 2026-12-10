@@ -32,6 +32,10 @@ export interface Analysis {
   measure?: { opId: string; expected: number };
 }
 
+const offBox = (q: Vec3, o: Job['obstacles'][number]) => Math.hypot(Math.max(o.x0 - q.x, 0, q.x - o.x1), Math.max(o.y0 - q.y, 0, q.y - o.y1));
+/** Mill: a cylinder of radius `r` standing on its tip at `q` reaches into obstacle `o` (its outline in X/Y, from the table up to its top). The clamp check of every move; probing too. */
+export const intoObstacle = (q: Vec3, r: number, o: Job['obstacles'][number]): boolean => q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6;
+
 const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p.z.toFixed(2)}` : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)}`);
 
 /**
@@ -91,7 +95,6 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     return out.filter((s) => s.r > (tool.diameter ?? 0) / 2);
   };
   const up = (q: Vec3, dz: number): Vec3 => ({ ...q, z: q.z + dz });
-  const offBox = (q: Vec3, o: Job['obstacles'][number]) => Math.hypot(Math.max(o.x0 - q.x, 0, q.x - o.x1), Math.max(o.y0 - q.y, 0, q.y - o.y1));
   /** The holder or nose going into metal still there (the cutter's own column taken as cut): a warning, it rubs or crashes. */
   const rubs = (tool: Tool, pts: Vec3[], a: number, opId: string, index: number) => {
     if (material instanceof LatheMaterial) return;
@@ -113,14 +116,14 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
       // ...and so must the holder and the spindle nose above it (once the cutter itself is clear)
       held: for (const s of above(tool))
         for (const o of job.obstacles) {
-          const p = [from, ...pts].find((q) => q.z + s.dz < o.top - 1e-6 && offBox(q, o) < s.r - 1e-6 && !(q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6));
+          const p = [from, ...pts].find((q) => q.z + s.dz < o.top - 1e-6 && offBox(q, o) < s.r - 1e-6 && !intoObstacle(q, r, o));
           if (p) {
             report({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into ${o.name} (up to Z${o.top.toFixed(1)}) with the tip near ${fmt(p, false)}: keep this operation further from it, or use a longer tool.`, opId, move: index });
             break held;
           }
         }
       for (const o of job.obstacles) {
-        const p = [from, ...pts].find((q) => q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6);
+        const p = [from, ...pts].find((q) => intoObstacle(q, r, o));
         if (p) {
           report({
             severity: 'error',

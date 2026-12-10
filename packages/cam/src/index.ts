@@ -3,7 +3,7 @@ export { arcPoints, walk, moveLength, type Move, type Program } from './program.
 export { cuttingData } from './feeds.ts';
 export type { Diagnostic } from './diagnostic.ts';
 export { generate, withIds, opLabel } from './generate.ts';
-export { analyze, simulate, errorsOf, hasErrors, resumeFrom, type Analysis } from './check.ts';
+export { analyze, simulate, intoObstacle, errorsOf, hasErrors, resumeFrom, type Analysis } from './check.ts';
 export { suggest } from './suggest.ts';
 export { lintGcode } from './lint-gcode.ts';
 export { runnable, type Runnable, type Refused } from './pipeline.ts';
