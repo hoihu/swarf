@@ -148,6 +148,17 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   only writes the file), `get_gcode` (whole or one operation: the errors, no G-code) and
   **Run program**. Checks, the lint and the review (`cam/src/review.ts`, severity `note`) all
   report the one `Diagnostic` (`cam/src/diagnostic.ts`).
+- **Checks that work out their own fix** (`cam/src/suggest.ts`, mill): `suggest(job, d)` for
+  an `OBSTACLE` or `OUT_OF_RANGE` error on a `mill_pocket_rect` or `mill_contour_rect` takes
+  one side of the rectangle in (`w` or `h`; `x` or `y` with the size, so the far side stays), in
+  0.1 mm steps up to half the size, bisecting with the uncached analysis as the oracle (at most
+  20 analyses, 1.5 s), and returns the smallest edit after which the job has no error at all
+  and the op still parses: "Ends at X45 instead of X50: clears clamp 1 by 0.00 mm." It is
+  `null` otherwise, and for warnings, other codes, the lathe and jobs with several setups.
+  Only the failing op's own sides change, never a check, limit, machine, clamp, stock or tool,
+  and it runs after the checks, so it changes nothing that blocks. The agent's checks text
+  (`formatDiagnostics` with the job) adds "Fix: …" to such an error; the Job panel shows it
+  under the error of the operation that is open. Text only: no Apply yet.
 - **What it will measure** (`cam/src/measure.ts`): `measureLathe` reads the final
   `LatheMaterial` slice by slice; `measureMill` reads a block's `MillMaterial` height map as
   4-connected patches at one Z (±0.02), keeps those at least 5 cells wide, and calls the highest

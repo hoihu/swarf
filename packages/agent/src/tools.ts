@@ -16,6 +16,7 @@ import {
   errorsOf,
   opLabel,
   runnable,
+  suggest,
   withIds,
   type Diagnostic,
   type Program,
@@ -156,9 +157,14 @@ export const CAM_TOOLS: ToolDefinition[] = [
   },
 ];
 
-export function formatDiagnostics(d: Diagnostic[], limit = 12): string {
+/** The checks for the model; with the job, an error that works out its own fix (cam's suggest) says it. */
+export function formatDiagnostics(d: Diagnostic[], job?: Job, limit = 12): string {
   if (!d.length) return 'checks: clean';
-  const lines = d.slice(0, limit).map((x) => `  ${x.severity.toUpperCase()} ${x.code}${x.opId ? ` [${x.opId}]` : ''}: ${x.message}`);
+  const fix = (x: Diagnostic) => {
+    const s = job && suggest(job, x);
+    return s ? ` Fix: ${s.text} (${s.opId} ${Object.entries(s.set).map(([k, v]) => `${k} ${v}`).join(', ')})` : '';
+  };
+  const lines = d.slice(0, limit).map((x) => `  ${x.severity.toUpperCase()} ${x.code}${x.opId ? ` [${x.opId}]` : ''}: ${x.message}${fix(x)}`);
   if (d.length > limit) lines.push(`  … ${d.length - limit} more`);
   return `checks: ${errorsOf(d).length} error(s), ${d.filter((x) => x.severity === 'warning').length} warning(s)\n${lines.join('\n')}`;
 }
@@ -180,7 +186,7 @@ function linesOf(r: Runnable, program: Program, opId: string): string[] {
 
 function after(job: Job, what: string): string {
   const a = analyze(job);
-  return `${what}\n${formatDiagnostics(a.diagnostics)}\nestimated time: ${Math.round(a.seconds / 6) / 10} min`;
+  return `${what}\n${formatDiagnostics(a.diagnostics, job)}\nestimated time: ${Math.round(a.seconds / 6) / 10} min`;
 }
 
 const zodMessage = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') || '(input)'}: ${i.message}`).join('; ');
@@ -296,7 +302,7 @@ export function runCamTool(port: JobPort, name: string, input: unknown): ToolOut
       const a = analyze(job);
       if (p.data.opId && !a.program.segments.some((s) => s.opId === p.data.opId)) return fail('G-code', `No generated operation ${p.data.opId}.`);
       const r = runnable(job, a);
-      if (!r.ok) return { content: `No G-code while the job has errors (none of it, not even one operation's). Fix them first:\n${formatDiagnostics(r.errors)}`, isError: true, label: 'G-code', detail: `${r.errors.length} error(s)` };
+      if (!r.ok) return { content: `No G-code while the job has errors (none of it, not even one operation's). Fix them first:\n${formatDiagnostics(r.errors, job)}`, isError: true, label: 'G-code', detail: `${r.errors.length} error(s)` };
       const lines = p.data.opId ? linesOf(r, a.program, p.data.opId) : r.text.split('\n');
       const shown = lines.slice(0, p.data.maxLines);
       const more = lines.length - shown.length;

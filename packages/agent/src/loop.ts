@@ -144,7 +144,7 @@ export class Agent {
       const errors = done.ok ? [] : done.errors;
       if (errors.length && fixRounds < fixBudget) {
         fixRounds++;
-        const message = formatVerification(formatDiagnostics(errors));
+        const message = formatVerification(formatDiagnostics(errors, job));
         emit({ type: 'verify', round: fixRounds, errors: errors.length, message });
         this.messages.push({ role: 'user', content: [{ type: 'text', text: message }] });
         continue;
