@@ -4,6 +4,7 @@ export { cuttingData } from './feeds.ts';
 export type { Diagnostic } from './diagnostic.ts';
 export { generate, withIds, opLabel } from './generate.ts';
 export { analyze, simulate, errorsOf, hasErrors, resumeFrom, type Analysis } from './check.ts';
+export { suggest } from './suggest.ts';
 export { lintGcode } from './lint-gcode.ts';
 export { runnable, type Runnable, type Refused } from './pipeline.ts';
 export { LatheMaterial, MillMaterial, RotaryMaterial, samplePath } from './sim.ts';

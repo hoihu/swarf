@@ -286,7 +286,8 @@ export function analyze(job: Job, part: 1 | 2 = 1): Analysis {
   return a;
 }
 
-function work(job: Job, part: 1 | 2): Analysis {
+/** analyze without the cache of recent jobs (a search tries many, each once). */
+export function work(job: Job, part: 1 | 2): Analysis {
   const gen = generate(job, part);
   const aligned = alignPieces(job, gen.program);
   const sim = simulate(job, gen.program, Infinity, { aligned, part });

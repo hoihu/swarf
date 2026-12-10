@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EXAMPLES, analyze, emit, emptyJob, errorsOf, openJobFile, Operation, type Job } from '@swarf/cam';
 import { toApi as anthropicApi } from '../src/providers/anthropic.ts';
 import { toApi as openaiApi } from '../src/providers/openai.ts';
-import { MCP_INSTRUCTIONS, SYSTEM_PROMPT, Agent, CAM_TOOLS, formatJobContext, DEMO_FALLBACK, DEMO_SCRIPTS, ScriptedProvider, runCamTool, type AgentEvent, type Block, type JobPort, type Script } from '../src/index.ts';
+import { MCP_INSTRUCTIONS, SYSTEM_PROMPT, Agent, CAM_TOOLS, formatDiagnostics, formatJobContext, DEMO_FALLBACK, DEMO_SCRIPTS, ScriptedProvider, runCamTool, type AgentEvent, type Block, type JobPort, type Script } from '../src/index.ts';
 
 function port(job: Job): JobPort & { job: Job } {
   const p = { job, get: () => p.job, set: (j: Job) => (p.job = j) };
@@ -28,6 +28,14 @@ describe('tools', () => {
   it('send the model the same schemas as before (refactors of the job schema must not change them)', () => {
     const expected = readFileSync(new URL('./tool-schemas.json', import.meta.url), 'utf8');
     expect(JSON.stringify(CAM_TOOLS, null, 1) + '\n').toBe(expected);
+  });
+
+  it('give an error that works out its own fix with the checks, and nothing more for a clean job', () => {
+    const p = port({ ...emptyJob('mill'), obstacles: [{ name: 'clamp 1', x0: 45, y0: 15, x1: 60, y1: 30, top: 5 }] });
+    const out = runCamTool(p, 'add_operation', { operation: { type: 'mill_pocket_rect', tool: 1, x: 10, y: 10, w: 40, h: 30, zBottom: -2 } })!;
+    expect(out.content).toMatch(/ERROR OBSTACLE \[op1\]: .* Fix: Ends at X45 instead of X50: clears clamp 1 by 0\.00 mm\. \(op1 w 35\)/);
+    const clean = EXAMPLES.mill();
+    expect(formatDiagnostics(analyze(clean).diagnostics, clean)).toBe(formatDiagnostics(analyze(clean).diagnostics));
   });
 
   it('validate edits and answer with the checks', () => {

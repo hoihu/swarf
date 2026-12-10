@@ -121,7 +121,7 @@ export function formatJobContext(job: Job): string {
       lines.push(`  ${id} ${type}${round ? ` (${angleText(o)})` : ''}: ${opLabel(o)} ${JSON.stringify(rest)}`);
     }
   } else lines.push('operations: none yet');
-  lines.push(formatDiagnostics(a.diagnostics));
+  lines.push(formatDiagnostics(a.diagnostics, job));
   if (a.moves) lines.push(`estimated time: ${Math.round(a.seconds / 6) / 10} min`);
   const look = reviewJob(job, a);
   if (look.length) {

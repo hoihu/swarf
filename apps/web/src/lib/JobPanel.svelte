@@ -9,7 +9,7 @@
   import SetupBar from './SetupBar.svelte';
   import { ui } from './ui.svelte.ts';
   import { download as saveAs, fileName, files, programName } from './files.svelte.ts';
-  import { LatheMaterial, applyTemplate, hasErrors, inLibrary, measureLathe, measureMill, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
+  import { LatheMaterial, applyTemplate, hasErrors, suggest, inLibrary, measureLathe, measureMill, reviewJob, toolOf, toolSummary, type LatheStep } from '@swarf/cam';
 
   type Tab = 'ops' | 'stock' | 'tools' | 'gcode';
   let tab = $state<Tab>('ops');
@@ -18,6 +18,8 @@
   const diags = $derived(store.analysis.diagnostics);
   const errorsByOp = $derived(new Map(job.operations.map((o) => [o.id!, diags.filter((d) => d.opId === o.id)])));
   const jobLevel = $derived(diags.filter((d) => !d.opId));
+  /** The fix an error of the open operation works out for itself (cam's suggest): only for that one, only when opened. */
+  const fixes = $derived(new Map((store.selected ? (errorsByOp.get(store.selected) ?? []) : []).map((d) => [d, suggest(job, d)])));
 
   const look = $derived(reviewJob(job, store.analysis));
   const measure = $derived(store.analysis.material instanceof LatheMaterial && job.operations.length ? measureLathe(store.analysis.material) : null);
@@ -279,7 +281,7 @@
             </button>
             {#if store.selected === op.id}
               <div class="detail">
-                {#each ds as d, k (k)}<p class="diag {d.severity}">{d.message}</p>{/each}
+                {#each ds as d, k (k)}<p class="diag {d.severity}">{d.message}{#if fixes.get(d)}<br /><span class="fix">Fix: {fixes.get(d)?.text}</span>{/if}</p>{/each}
                 {#if store.left}<p class="small left">Left after this op: {store.left.area.toFixed(1)} mm², up to {store.left.height.toFixed(1)} mm high (corners a smaller tool would reach)</p>{/if}
                 <SchemaForm
                   fields={opFields(op.type, job, draft?.id === op.id ? draft.value : (op as Record<string, unknown>))}
