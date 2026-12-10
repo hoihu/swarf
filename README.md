@@ -310,6 +310,10 @@ its centre, inside the bore or from outside the boss (lifting over it between th
 touches +X −X, +Y −Y through the middle found, then X again through the centre; X0 Y0 go on the
 centre (Z stays) and it tells the diameter along X and Y and how far out of round it is (nothing is
 compensated). A touch that finds nothing within its search distance stops it, no zero set.
+The corner, bore and boss routines first go through their moves on the part as expected (the new
+X0 Y0 where the cutter starts) and refuse, before anything moves, if a move or a touch's search
+would bring the cutter closer than the machine's clearance to a clamp or jaw of the job (the
+same test as the toolpaths' clamp check), naming it and the move.
 
 **Round stock in the rotary** (clip on the bar): "Find the axis" touches the front, the back and
 the top near the jaws and near the free end, turns A by 180° and touches them again, then the end
