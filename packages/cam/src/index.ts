@@ -24,6 +24,7 @@ export { offsetRegion, area, bbox, inRegion } from './geom2d.ts';
 export { circleGroups, importDrawing } from './importers/index.ts';
 export { fitArcs } from './arcfit.ts';
 export { profileFromDrawing } from './importers/lathe.ts';
+export { importFusionTools } from './importers/fusion-tools.ts';
 export { MATERIALS, MaterialId, defaultToolMaterial } from './materials.ts';
 export { textStrokes } from './font.ts';
 export { jobFile, openJobFile, libraryFile, openLibraryFile, keepTool, dropTool, takeTool, inLibrary, Library } from './jobfile.ts';

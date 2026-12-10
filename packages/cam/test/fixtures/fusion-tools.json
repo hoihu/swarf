@@ -1,0 +1,85 @@
+{
+  "data": [
+    {
+      "BMC": "carbide",
+      "GRADE": "Mill Generic",
+      "description": "6mm 3FL alu",
+      "vendor": "Sorotec",
+      "product-id": "VHM-6-3",
+      "guid": "a1",
+      "type": "flat end mill",
+      "unit": "millimeters",
+      "geometry": { "CSP": false, "DC": 6, "HAND": true, "LB": 30, "LCF": 18, "NOF": 3, "NT": 1, "OAL": 60, "RE": 0, "SFDM": 6, "SIG": 140, "TA": 0, "TP": 0 },
+      "post-process": { "number": 3, "comment": "", "live": true },
+      "start-values": { "presets": [{ "name": "Alu", "v_c": 400, "f_z": 0.06, "n": 21000, "v_f": 3800 }] }
+    },
+    {
+      "BMC": "carbide",
+      "description": "Ball 4mm",
+      "vendor": "Sorotec",
+      "type": "ball end mill",
+      "unit": "millimeters",
+      "geometry": { "DC": 4, "LCF": 10, "NOF": 2, "RE": 2, "OAL": 50, "SFDM": 4 },
+      "post-process": { "number": 4 },
+      "start-values": { "presets": [] }
+    },
+    {
+      "BMC": "carbide",
+      "description": "Bull 8mm R1",
+      "type": "bull nose end mill",
+      "unit": "millimeters",
+      "geometry": { "DC": 8, "LCF": 20, "NOF": 4, "RE": 1 },
+      "post-process": { "number": 5 }
+    },
+    {
+      "BMC": "hss",
+      "description": "Drill 8.5",
+      "vendor": "Guehring",
+      "product-id": "651",
+      "type": "drill",
+      "unit": "millimeters",
+      "geometry": { "DC": 8.5, "LCF": 75, "NOF": 2, "OAL": 117, "SIG": 118 },
+      "post-process": { "number": 6 },
+      "start-values": { "presets": [{ "v_c": 25, "f_n": 0.15 }] }
+    },
+    {
+      "BMC": "carbide",
+      "description": "Spot drill 90",
+      "type": "spot drill",
+      "unit": "millimeters",
+      "geometry": { "DC": 6, "LCF": 8, "NOF": 2, "SIG": 90 },
+      "post-process": { "number": 7 }
+    },
+    {
+      "BMC": "carbide",
+      "description": "Chamfer 10 90deg",
+      "type": "chamfer mill",
+      "unit": "millimeters",
+      "geometry": { "DC": 10, "NOF": 4, "TA": 45, "tip-diameter": 1, "LCF": 5 },
+      "post-process": { "number": 8 }
+    },
+    {
+      "BMC": "carbide",
+      "description": "1/4 inch 2FL",
+      "vendor": "Harvey",
+      "product-id": "50425",
+      "type": "flat end mill",
+      "unit": "inches",
+      "geometry": { "DC": 0.25, "LCF": 0.75, "NOF": 2, "RE": 0, "OAL": 2.5 },
+      "post-process": { "number": 9 }
+    },
+    {
+      "description": "ER32 collet chuck",
+      "type": "holder",
+      "unit": "millimeters",
+      "segments": [{ "height": 40, "lower-diameter": 50, "upper-diameter": 50 }]
+    },
+    {
+      "description": "CNMG 12 04 08",
+      "type": "turning general",
+      "unit": "millimeters",
+      "geometry": { "RE": 0.8 }
+    }
+  ],
+  "version": 2
+}
