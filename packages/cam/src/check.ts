@@ -36,6 +36,13 @@ const offBox = (q: Vec3, o: Job['obstacles'][number]) => Math.hypot(Math.max(o.x
 /** Mill: a cylinder of radius `r` standing on its tip at `q` reaches into obstacle `o` (its outline in X/Y, from the table up to its top). The clamp check of every move; probing too. */
 export const intoObstacle = (q: Vec3, r: number, o: Job['obstacles'][number]): boolean => q.z < o.top - 1e-6 && offBox(q, o) < r - 1e-6;
 
+/** Rotary: the tool (a cylinder from its tip at p up) inside a cylinder lying along X (the bar, the chuck, the tailstock), grown by `grow`. The chuck and tailstock checks and INDEX_LOW; finding the axis too. */
+export const inRound = (p: Vec3, r: number, c: Round, grow = 0): boolean => {
+  const R = c.r + grow;
+  const y = Math.max(0, Math.abs(p.y) - r);
+  return p.x + r > c.x0 + 1e-6 && p.x - r < c.x1 - 1e-6 && y < R - 1e-6 && p.z < Math.sqrt(R * R - y * y) - 1e-6;
+};
+
 const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p.z.toFixed(2)}` : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)}`);
 
 /**
@@ -75,12 +82,6 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     for (const s of program.segments)
       if (s.rpm > job.machine.chuckMaxRpm) once({ severity: 'error', code: 'CHUCK_RPM', message: `${s.label} runs the spindle at ${s.rpm} rpm, above the chuck's rated ${job.machine.chuckMaxRpm} rpm.`, opId: s.opId });
   const step = lathe ? 0.1 : Math.max(0.1, (material as MillMaterial | RotaryMaterial).cell * 0.5);
-  /** The tool (a cylinder from its tip at p up) inside a cylinder lying along X, grown by `grow`. */
-  const inRound = (p: Vec3, r: number, c: Round, grow = 0) => {
-    const R = c.r + grow;
-    const y = Math.max(0, Math.abs(p.y) - r);
-    return p.x + r > c.x0 + 1e-6 && p.x - r < c.x1 - 1e-6 && y < R - 1e-6 && p.z < Math.sqrt(R * R - y * y) - 1e-6;
-  };
   /**
    * Mill: what stands above the cutter and is wider than it, as cylinders from a height over the
    * tip up: the holder from the end of the flutes (fluteLength; 0 when not set, the short and safe

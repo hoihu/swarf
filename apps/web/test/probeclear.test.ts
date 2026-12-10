@@ -4,7 +4,7 @@
  * before anything moves; with nothing in the way it makes exactly the moves it made before.
  */
 import { describe, expect, it } from 'vitest';
-import { findBore, findBoss, findCorner, type Toucher } from '../src/lib/probing.ts';
+import { findAxis, findBore, findBoss, findCorner, type Toucher } from '../src/lib/probing.ts';
 
 const r = 3;
 const ok = { connected: true, state: 'Idle', stock: 'block', wants: ['block'], job: 'idle', spindle: 0, tested: true, touching: false } as const;
@@ -98,5 +98,61 @@ describe('probing keeps clear of the clamps and jaws of the job', () => {
     const b = await findBore(after.io, { ...job, nominal: 20 }, centre, ok, { obstacles: [], margin });
     expect(after.log).toEqual(before.log);
     expect(b).toEqual(a);
+  });
+});
+
+describe('finding the axis keeps clear of the rotary chuck and the tailstock', () => {
+  // a bar Ø30, 120 out of the jaws, X0 at its left end, its axis 0.3 / −0.2 off Y0 Z0
+  const stock = { diameter: 30, length: 120 };
+  const bar = (q: P) => q.x + r > 0 && q.x - r < 120 && Math.max(0, Math.abs(q.y - 0.3) - r) < 15 && q.z + 0.2 < Math.sqrt(225 - Math.max(0, Math.abs(q.y - 0.3) - r) ** 2);
+  const start = { x: 60, y: 0, z: 25 };
+  const turns = (io: Toucher, log: string[]): Toucher => ({ ...io, turn: async (a) => void log.push(`turn ${a}`) });
+  const run = (at: P, chuckSide: 'left' | 'right', clear?: Parameters<typeof findAxis>[4]) => {
+    const { io, log } = rig(bar, at);
+    return { log, f: findAxis(turns(io, log), stock, r, { ...at, a: 0, chuckSide }, clear) };
+  };
+  const left = { bar: { x0: 0, x1: 120, r: 15 }, chuck: { x0: -40, x1: 0, r: 50 } };
+  const right = { bar: { x0: 0, x1: 120, r: 15 }, chuck: { x0: 120, x1: 160, r: 50 } };
+
+  it('a tailstock at the free end where the end face is touched refuses, naming it, and nothing moves', async () => {
+    const { f, log } = run(start, 'left', { obstacles: [], margin: 2, rotary: { ...left, tail: { x0: 120, x1: 180, r: 15 } } });
+    await expect(f).rejects.toThrow(/tailstock.*end face/is);
+    expect(log).toEqual([]);
+  });
+
+  for (const [side, rotary] of [['left', left], ['right', right]] as const) {
+    it(`no tailstock, the chuck on the ${side} clear: the same moves and result as before`, async () => {
+      const before = run(start, side);
+      const a = await before.f;
+      const after = run(start, side, { obstacles: [], margin: 2, rotary });
+      expect(await after.f).toEqual(a);
+      expect(after.log).toEqual(before.log);
+    });
+
+    it(`the chuck on the ${side} within the clearance of the section next to it refuses, naming it, and nothing moves`, async () => {
+      const { f, log } = run(start, side, { obstacles: [], margin: 6, rotary });
+      await expect(f).rejects.toThrow(/rotary's chuck/);
+      expect(log).toEqual([]);
+    });
+  }
+
+  it('the right side tailstock (at X0) refuses too', async () => {
+    const { f, log } = run(start, 'right', { obstacles: [], margin: 2, rotary: { ...right, tail: { x0: -60, x1: 0, r: 15 } } });
+    await expect(f).rejects.toThrow(/tailstock/);
+    expect(log).toEqual([]);
+  });
+
+  it('A does not turn with the cutter within the clearance of the bar: refused before anything moves', async () => {
+    const low = { ...start, z: 17 };
+    const { f, log } = run(low, 'left', { obstacles: [], margin: 5.5, rotary: { ...left, chuck: { x0: -40, x1: 0, r: 1 } } });
+    await expect(f).rejects.toThrow(/turn/i);
+    expect(log).toEqual([]);
+  });
+
+  it('a clamp of the job in the way of the end face refuses too', async () => {
+    const clamp = { name: 'Steady', x0: 124, y0: -10, x1: 140, y1: 10, top: 20 };
+    const { f, log } = run(start, 'left', { obstacles: [clamp], margin: 2, rotary: left });
+    await expect(f).rejects.toThrow(/Steady.*end face/s);
+    expect(log).toEqual([]);
   });
 });

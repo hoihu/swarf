@@ -5,7 +5,7 @@
  * input closes, back off, again slowly; the second trigger counts. Moves near the work are guarded
  * (G38.3: stop if anything is touched on the way) rather than rapids.
  */
-import { fixed } from '@swarf/cam';
+import { fixed, rotaryOf } from '@swarf/cam';
 import type { V3 } from './camera/geometry.ts';
 import { machine } from './machine.svelte.ts';
 import { simWorld } from './simworld.ts';
@@ -130,9 +130,10 @@ class Probe {
     return { moveTo: (p) => this.#moveTo(p), touch: (axis, dir, dist) => this.#touch(axis, dir, dist), turn: () => Promise.reject(new Error('No turning here.')), step: (text) => (this.step = text) };
   }
 
-  /** The job's clamps and jaws, to keep the routines clear of (probing.ts, keepClear). */
+  /** The job's clamps and jaws, and the rotary's chuck and tailstock, to keep the routines clear of (probing.ts, keepClear). */
   #clear(): Clearance {
-    return { obstacles: store.job.obstacles, margin: store.job.machine.clearance };
+    const rotary = rotaryOf(store.job);
+    return { obstacles: store.job.obstacles, margin: store.job.machine.clearance, ...(rotary ? { rotary } : {}) };
   }
 
   /** What refusal() looks at, now. */
@@ -323,6 +324,7 @@ class Probe {
         if (machine.simulated) simWorld.toolDiameter = toolDiameter;
         const chuckSide = store.job.machine.rotary?.chuckSide ?? 'left';
         const a = machine.status?.wposA ?? 0;
+        const w = this.#wpos();
         const f = await findAxis(
           {
             moveTo: (p) => this.#moveTo(p),
@@ -336,7 +338,8 @@ class Probe {
           },
           stock,
           toolDiameter / 2,
-          { z: this.#wpos()[2], a, chuckSide },
+          { x: w[0], y: w[1], z: w[2], a, chuckSide },
+          this.#clear(),
         );
         const wco = this.#wco();
         const x0 = chuckSide === 'left' ? f.end - stock.length : f.end;

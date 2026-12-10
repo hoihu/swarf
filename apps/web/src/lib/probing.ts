@@ -4,7 +4,7 @@
  * the machine", steps 2 to 4); the centre of a bore or a boss as X0 Y0. probe.svelte.ts runs them with the guarded G38 moves; the tests with
  * the simulated bar.
  */
-import { intoObstacle, samplePath, type Job } from '@swarf/cam';
+import { inRound, intoObstacle, samplePath, type Job, type Round } from '@swarf/cam';
 
 /** Why a probing routine must not start now, or null. */
 export function refusal(s: { connected: boolean; state?: string; stock: string; wants: readonly string[]; job: string; spindle: number; tested: boolean; touching: boolean }): string | null {
@@ -22,6 +22,8 @@ export function refusal(s: { connected: boolean; state?: string; stock: string; 
 export interface Clearance {
   obstacles: readonly Job['obstacles'][number][];
   margin: number;
+  /** Round stock in the rotary (rotaryOf): the bar, the chuck and the tailstock, with X0 the bar's left end and Y0 Z0 on the axis. */
+  rotary?: { bar: Round; chuck: Round; tail?: Round };
 }
 
 type P = { x: number; y: number; z: number };
@@ -30,19 +32,27 @@ type P = { x: number; y: number; z: number };
  * A routine's moves checked before any is made: `run` on the part as the routine expects to find
  * it (`solid`: the cutter, tip at p, touches it), with the new X0 Y0 where it starts. Every move, and
  * each touch's whole search plus the 1 mm the slow second touch may go beyond, swept with the
- * clamp check of the toolpaths, the cutter grown by the margin. Throws, naming the obstacle and the
- * move, if one is in the way.
+ * clamp check of the toolpaths, the cutter grown by the margin; the rotary's chuck and tailstock
+ * with the round-body test of the toolpaths, and A turned only with the cutter clear of what turns
+ * (the bar and the chuck grown by the margin, as INDEX_LOW). Throws, naming the obstacle and the
+ * move, if one is in the way. `zero`: where the job's X0 Y0 is (the start for a zero being probed).
  */
-async function keepClear(clear: Clearance | undefined, start: P, r: number, solid: (p: P) => boolean, run: (io: Toucher) => Promise<unknown>): Promise<void> {
-  if (!clear?.obstacles.length) return;
+async function keepClear(clear: Clearance | undefined, start: P, r: number, solid: (p: P) => boolean, run: (io: Toucher) => Promise<unknown>, zero: { x: number; y: number } = start): Promise<void> {
+  if (!clear?.obstacles.length && !clear?.rotary) return;
   const p = { ...start };
   let step = 'Getting into position';
-  const job = (q: P) => ({ x: q.x - start.x, y: q.y - start.y, z: q.z });
-  const at = (q: P) => `X${q.x.toFixed(2)} Y${q.y.toFixed(2)} Z${q.z.toFixed(2)}`;
+  const rot = clear.rotary;
+  const rounds = [...(rot ? [[rot.chuck, "The rotary's chuck"] as const] : []), ...(rot?.tail ? [[rot.tail, 'The tailstock'] as const] : [])];
+  const job = (q: P) => ({ x: q.x - zero.x, y: q.y - zero.y, z: q.z });
+  const at = (q: P) => `X${q.x.toFixed(2)} Y${q.y.toFixed(2)} Z${q.z.toFixed(2)}${zero === start ? ' (X0 Y0 where it starts)' : ''}`;
+  const refuse = (what: string, why: string, q: P, fix = 'take it out of the way, start elsewhere') =>
+    new Error(`${what} is in the way: ${/^[A-Z][a-z]/.test(step) ? step[0]!.toLowerCase() + step.slice(1) : step}, ${why}, the cutter would pass closer than ${clear.margin} mm to it near ${at(q)}. Nothing has moved: ${fix} or set this zero by hand.`);
   const sweep = (to: P, what: string) => {
     for (const q of [p, ...samplePath(p, { type: 'feed', to, f: 0 }, 0.1)].map(job)) {
       const o = clear.obstacles.find((o) => intoObstacle(q, r + clear.margin, o));
-      if (o) throw new Error(`${o.name} (X${o.x0}…${o.x1} Y${o.y0}…${o.y1}, up to Z${o.top}) is in the way: ${step[0]!.toLowerCase()}${step.slice(1)}, ${what}, the cutter would pass closer than ${clear.margin} mm to it near ${at(q)} (X0 Y0 where it starts). Nothing has moved: take it out of the way, start elsewhere or set this zero by hand.`);
+      if (o) throw refuse(`${o.name} (X${o.x0}…${o.x1} Y${o.y0}…${o.y1}, up to Z${o.top})`, what, q);
+      const c = rounds.find(([c]) => inRound(q, r + clear.margin, c));
+      if (c) throw refuse(`${c[1]} (Ø${c[0].r * 2}, X${c[0].x0}…${c[0].x1})`, what, q);
     }
   };
   await run({
@@ -60,7 +70,11 @@ async function keepClear(clear: Clearance | undefined, start: P, r: number, soli
       p[k] = hit - dir;
       return hit;
     },
-    turn: () => Promise.reject(new Error('No turning here.')),
+    async turn(a) {
+      if (!rot) throw new Error('No turning here.');
+      const q = job(p);
+      if (inRound(q, r, rot.bar, clear.margin) || inRound(q, r, rot.chuck, clear.margin)) throw refuse('What turns with A (the bar and the chuck)', `turning A to ${a.toFixed(1)}°`, q, 'start higher');
+    },
     step: (text) => (step = text),
   });
 }
@@ -96,8 +110,17 @@ export interface AxisResult {
  * middle so the cutter's side meets the widest point, and the top above their midpoint; then A
  * turned by 180° and the same again. The mean of the two turns is the axis whatever the bar's
  * run-out. Last the free end face, at the axis' height. A is turned back where it was.
+ * With `clear`: first gone through on the bar as expected (X0 its left end, its axis on Y0 Z0;
+ * from X Y where it starts, over the bar's middle if not given), refused before anything moves
+ * if it would come near the chuck, the tailstock or an obstacle (keepClear).
  */
-export async function findAxis(io: Toucher, stock: { diameter: number; length: number }, r: number, start: { z: number; a: number; chuckSide: 'left' | 'right' }): Promise<AxisResult> {
+export async function findAxis(io: Toucher, stock: { diameter: number; length: number }, r: number, start: { x?: number; y?: number; z: number; a: number; chuckSide: 'left' | 'right' }, clear?: Clearance): Promise<AxisResult> {
+  const bar = { x0: 0, x1: stock.length, r: stock.diameter / 2 };
+  await keepClear(clear, { x: start.x ?? stock.length / 2, y: start.y ?? 0, z: start.z }, r, (q) => inRound(q, r, bar), (plan) => axis(plan, stock, r, start), { x: 0, y: 0 });
+  return axis(io, stock, r, start);
+}
+
+async function axis(io: Toucher, stock: { diameter: number; length: number }, r: number, start: { z: number; a: number; chuckSide: 'left' | 'right' }): Promise<AxisResult> {
   const R = stock.diameter / 2;
   if (start.z < R + 2) throw new Error(`Start above the bar (at least Z${(R + 2).toFixed(1)}).`);
   const edge = r + 5;
