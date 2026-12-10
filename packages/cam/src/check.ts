@@ -97,7 +97,7 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
     if (material instanceof LatheMaterial) return;
     const top = material instanceof MillMaterial ? material.top : material.r;
     for (const s of above(tool)) {
-      const wide = { ...tool, type: 'endmill' as const, diameter: s.r * 2 };
+      const wide = { ...tool, type: 'endmill' as const, diameter: s.r * 2, cornerRadius: 0 };
       const p = pts.find((q) => q.z + s.dz < top && material.hit(up(q, s.dz), wide, a));
       if (p) {
         once({ severity: 'warning', code: 'HOLDER_CLEARANCE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) goes into the material near ${fmt(p, false)}: use a longer tool or a slimmer holder, or check the holder's sizes.`, opId, move: index });
@@ -241,6 +241,10 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
         once({ severity: 'error', code: 'THREAD_NO_HOLE', message: `T${tool.id} goes down into solid material at ${fmt(move.to, false)}: drill the core hole first (for an internal thread, its diameter less the pitch).`, opId, move: index });
       }
       const depth = material.cutPath(pts, tool, a);
+      // the paths are for the tip: a corner radius stays where a floor meets a wall
+      const cr = tool.type === 'endmill' ? (tool.cornerRadius ?? 0) : 0;
+      if (cr > 0 && depth > 0.02)
+        once({ severity: 'note', code: 'CORNER_RADIUS', message: `T${tool.id} has R${+cr.toFixed(3)} corners and its paths are for the tip: floors keep R${+cr.toFixed(3)} where they meet a wall${cr >= (tool.diameter ?? 0) / 2 ? ', and are rounded between passes' : ''}.`, opId, move: index });
       rubs(tool, [from, ...pts], a, opId, index);
       const limit = tool.fluteLength ?? Infinity;
       if (depth > limit + 0.05) once({ severity: 'error', code: 'TOO_DEEP', message: `Cut is ${depth.toFixed(2)} mm deep; T${tool.id}'s flutes are ${limit} mm.`, opId, move: index });

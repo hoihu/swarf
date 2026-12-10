@@ -96,6 +96,7 @@ const LABELS: Record<string, [string, string?]> = {
   arcTolerance: ['Arc fitting tolerance (0 = lines only)', 'mm'],
   rampAngle: ['Ramp angle', '°'],
   noseRadius: ['Nose radius', 'mm'],
+  cornerRadius: ['Corner radius (½ Ø: ball)', 'mm'],
   // tools
   id: ['Number'],
   name: ['Name'],
@@ -170,14 +171,14 @@ export function toolFrom(value: Record<string, unknown>): Record<string, unknown
 
 /** Tool fields that mean nothing for a type of tool. */
 const NOT_FOR: Record<string, string[]> = {
-  turning: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', ...MILL_ONLY],
-  boring: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', ...MILL_ONLY],
-  grooving: ['diameter', 'internal', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'fluteLength', 'angle', 'tipDiameter', ...MILL_ONLY],
-  threading: ['width', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'feedPerRev', 'maxDoc', 'angle', 'tipDiameter', ...MILL_ONLY],
-  drill: ['internal', 'width', 'noseRadius', 'edgeLength', 'flutes', 'centerCutting', 'chipload', 'maxDoc', 'angle', 'tipDiameter'],
+  turning: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', 'cornerRadius', ...MILL_ONLY],
+  boring: ['width', 'flutes', 'centerCutting', 'chipload', 'angle', 'tipDiameter', 'cornerRadius', ...MILL_ONLY],
+  grooving: ['diameter', 'internal', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'fluteLength', 'angle', 'tipDiameter', 'cornerRadius', ...MILL_ONLY],
+  threading: ['width', 'noseRadius', 'flutes', 'centerCutting', 'chipload', 'feedPerRev', 'maxDoc', 'angle', 'tipDiameter', 'cornerRadius', ...MILL_ONLY],
+  drill: ['internal', 'width', 'noseRadius', 'edgeLength', 'flutes', 'centerCutting', 'chipload', 'maxDoc', 'angle', 'tipDiameter', 'cornerRadius'],
   endmill: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'angle', 'tipDiameter'],
-  chamfer: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting'],
-  threadmill: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting', 'angle', 'tipDiameter'],
+  chamfer: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting', 'cornerRadius'],
+  threadmill: ['internal', 'width', 'noseRadius', 'edgeLength', 'feedPerRev', 'centerCutting', 'angle', 'tipDiameter', 'cornerRadius'],
 };
 
 /** The fields for one tool: those its type uses, and any it has a value for anyway; its outputs from the machine's functions. */

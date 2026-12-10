@@ -620,12 +620,11 @@ another browser. Offsets are against that machine's reference tool: they mean no
 machine, and are wrong after the reference tool is reground or moved in its holder.
 
 **Tools from a Fusion 360 library.** On the mill, "Import Fusion library…" reads a Fusion 360
-tool library (`.json`, the format many tool makers publish) into your library: flat end mills,
-drills, spot drills and chamfer mills, with diameter, flutes, flute length, point angle and tip
-(inches become mm), named from the description, vendor and product id, numbered as in the file,
+tool library (`.json`, the format many tool makers publish) into your library: flat, ball and
+bull nose end mills, drills, spot drills and chamfer mills, with diameter, corner radius (a ball's
+is half its Ø when the file gives none), flutes, flute length, point angle and tip (inches become mm), named from the description, vendor and product id, numbered as in the file,
 HSS unless the file says carbide. Only the sizes come in: speeds and feeds are swarf's, from the
-material and your machine, never the vendor's. Ball and bull nose end mills (swarf has no corner
-radius on an end mill yet), holders, probes, lathe tools and other kinds are skipped, and so is a
+material and your machine, never the vendor's. Holders, probes, lathe tools and other kinds are skipped, and so is a
 tool whose values do not fit or whose name is already in your library; the message lists each with
 the reason. Overall length and the holder are not taken: give the holder on the tool.
 
@@ -682,7 +681,8 @@ length (each tool's Z is touched off at its tool change); the travel in machine 
 a diameter: keep the controller's soft limits on);
 work offsets other than G54, G92 or a tool length offset being active while probing. The
 material model is coarse (no nose radius, no drill point angle), so it catches crashes, not
-every gouge; with a measured block it works on the block as drawn. The chat's AI can only edit the job; it has no way to move the machine, change the
+every gouge; an end mill's corner radius (ball, bull nose) it does cut with, but the paths are for
+the tool's tip: a floor keeps the radius where it meets a wall (a `CORNER_RADIUS` note says so); with a measured block it works on the block as drawn. The chat's AI can only edit the job; it has no way to move the machine, change the
 machine's limits or remove obstacles.
 
 ## Origin

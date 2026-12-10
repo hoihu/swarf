@@ -2965,6 +2965,11 @@
        "type": "number",
        "minimum": 0
       },
+      "cornerRadius": {
+       "description": "End mill: corner radius at the tip, mm (0 or absent: flat; half the diameter: ball; between: bull nose). Paths stay at the tip",
+       "type": "number",
+       "minimum": 0
+      },
       "centerCutting": {
        "type": "boolean"
       },
