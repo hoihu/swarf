@@ -356,7 +356,8 @@ so it never triggers. swarf does not rely on any rollover or shortest-way behavi
 - Indexed angles are written within 0 ≤ A < 360 (after `around` and `start` are applied), in
   the order of the operations. From 350 to 10 the axis goes back 340°: slow, harmless (it is at
   the clear height), and never wrong on any controller. With `approach: 'positive'` an index
-  that would arrive going backwards goes 5° past and comes forward, as two `G0 A` lines.
+  that would arrive going backwards goes 5° past and comes forward, as two `G0 A` lines; so
+  does the angle said again after a tool change's `M0`, whichever way A was jogged meanwhile.
 - Wrapped operations write unwound angles (five turns end at A1800). The next index is again
   within 0…360, so the axis winds back in free air. Sorting to save the winding is a later
   refinement.

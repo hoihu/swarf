@@ -7,7 +7,7 @@
  * all of that, so the preview shows exactly what the machine will do.
  */
 import { alignPieces, alignmentLines, type Aligned } from './align.ts';
-import { rotaryOf } from './ops/context.ts';
+import { passingAngle, rotaryOf } from './ops/context.ts';
 import { switcher } from './outputs.ts';
 import { walk, type Program } from './program.ts';
 import { toolOf, type Job } from './schema.ts';
@@ -129,7 +129,9 @@ export function emit(job: Job, drawn: Program, o: { fromSegment?: number; aligne
         modes();
         lines.push(`G0 Z${num(home.z)}`);
         if (rot) {
-          lines.push(...sw.release(), A(a), ...sw.clamp());
+          // A may have been jogged meanwhile: after a tool change it comes on the positive way, as an index does
+          const past = tool !== null && rot.approach === 'positive' ? passingAngle(rot, a) : undefined;
+          lines.push(...sw.release(), ...(past === undefined ? [] : [A(past)]), A(a), ...sw.clamp());
           pa = a;
         }
         lines.push(lathe ? `G0 X${num(X(home.x))}` : `G0 X${num(home.x)} Y${num(home.y)}`);

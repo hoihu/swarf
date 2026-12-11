@@ -78,7 +78,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   it stays); a turn is a rapid alone, `to` where the tool is. `walk` yields the angle each move
   starts at (0 at the start); the planner times a turn at the rotary's rate and acceleration; the
   emitter writes it as `G0 A…` alone, says the angle again after rising to home at the start
-  and at each tool change, and lints a rotary job's text with its rotary.
+  and at each tool change (there, with `approach: 'positive'`, from the same passing angle as
+  an index, `passingAngle` in ops/context.ts: A may have been jogged during the stop), and
+  lints a rotary job's text with its rotary.
 - **Material model** (`cam/src/sim.ts`): lathe = outer and bore radius per 0.05 mm slice of Z;
   mill = a height map, cut with the cutter's own tip (flat, a pointed cutter's cone, an end
   mill's corner radius; the checks' engagement uses the same shape, the holder stays a flat

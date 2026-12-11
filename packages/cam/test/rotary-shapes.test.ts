@@ -42,8 +42,8 @@ describe('golden knob-flutes: Ø30 knob with 8 flutes and an engraved mark', () 
       'Slot tool wide, X12 Y0 to X40 Y0, to Z13, at 22.5°, 67.5°, 112.5°, 157.5°, 202.5°, 247.5°, 292.5°, 337.5°',
       'Engrave "MAX", at 0°',
     ]);
-    // (A said again after the tool change, then back to 0 from 5° past, taking up the backlash)
-    expect(anglesIn(text)).toEqual([0, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5, 337.5, -5, 0]);
+    // (A said again after the tool change from 5° short, then back to 0 from 5° past: both take up the backlash)
+    expect(anglesIn(text)).toEqual([0, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5, 332.5, 337.5, -5, 0]);
   });
 
   it('turns A only standing still at or above the clear height', () => {

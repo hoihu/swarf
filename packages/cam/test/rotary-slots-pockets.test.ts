@@ -39,8 +39,8 @@ describe('golden shaft-keyway: Ø20 shaft with a keyway and a D-flat', () => {
 
   it('says the angle in the label and turns A to it', () => {
     expect(a.program.segments.map((s) => s.label)).toEqual(['Flat at Z8.5, X5 to X25', 'Slot tool wide, X32 Y0 to X52 Y0, to Z6.5, at 180°']);
-    // (A said again after the tool change)
-    expect(anglesIn(text)).toEqual([0, 0, 180]);
+    // (A said again after the tool change, from 5° short to take up the backlash)
+    expect(anglesIn(text)).toEqual([0, -5, 0, 180]);
   });
 
   it('turns A only standing still at or above the clear height', () => {

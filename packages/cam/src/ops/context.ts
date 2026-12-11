@@ -1,5 +1,5 @@
 import type { Cutting } from '../feeds.ts';
-import type { Job, Tool, Vec3 } from '../schema.ts';
+import type { Job, Rotary, Tool, Vec3 } from '../schema.ts';
 
 /** What an operation's generator gets: the job, its tool, speeds and where the tool is now. */
 export interface OpContext {
@@ -47,6 +47,18 @@ export function rotaryOf(job: Job): { bar: Round; chuck: Round; tail?: Round; cl
   const ts = rot.tailstock;
   const tail = ts && (rot.chuckSide === 'left' ? { x0: len, x1: len + ts.length, r: ts.diameter / 2 } : { x0: -ts.length, x1: 0, r: ts.diameter / 2 });
   return { bar, chuck, ...(tail ? { tail } : {}), clear: Math.max(bar.r, cr, tail?.r ?? 0) + job.machine.clearance };
+}
+
+/**
+ * Where a turn of A to `to` coming on in the machine's positive way passes first: 5° short on the
+ * negative side (top-to-front: the angle is written negated), not below the travel's min.
+ * undefined: the min leaves no room, so a plain move.
+ */
+export function passingAngle(r: Rotary, to: number): number | undefined {
+  const s = r.positive === 'top-to-front' ? -1 : 1;
+  let past = s * to - 5;
+  if (r.travel !== 'continuous') past = Math.max(past, r.travel.min);
+  return past < s * to ? s * past + 0 : undefined;
 }
 
 /** A cylinder lying along X. */
