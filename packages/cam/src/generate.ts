@@ -8,7 +8,7 @@ import { cutting } from './feeds.ts';
 import { fitArcs } from './arcfit.ts';
 import { generateLathe, latheSpeedDiameter } from './ops/lathe.ts';
 import { generateMill } from './ops/mill.ts';
-import { latheSafe, millSafeZ, rotaryOf } from './ops/context.ts';
+import { latheSafe, millSafeZ, passingAngle, rotaryOf } from './ops/context.ts';
 import { CamError, v, type Move, type Program, type Segment } from './program.ts';
 import { fillThread } from './standards.ts';
 import { simulate } from './check.ts';
@@ -200,9 +200,8 @@ export function generate(job: Job, part: 1 | 2 = 1): Generated {
     // the machine's positive way (written negated for top-to-front): arriving backwards, go 5° past and come on
     const s = r.positive === 'top-to-front' ? -1 : 1;
     if (r.approach === 'positive' && s * (to - angle) < 0) {
-      let past = s * to - 5;
-      if (r.travel !== 'continuous') past = Math.max(past, r.travel.min);
-      if (past < s * to) out.push({ type: 'rapid', to: at, a: s * past + 0 });
+      const past = passingAngle(r, to);
+      if (past !== undefined) out.push({ type: 'rapid', to: at, a: past });
     }
     out.push({ type: 'rapid', to: at, a: to });
     angle = to;

@@ -34,11 +34,12 @@ describe('the cross-drilled pin (round stock at A0)', () => {
     await expect(text).toMatchFileSnapshot('parts/mill/cross-drilled-pin.nc');
   });
 
-  it('says A0 at the start and after the tool change, each time after rising to the home height', () => {
+  it('says A0 at the start and after the tool change (from 5° short), each time after rising to the home height', () => {
     const lines = text.split('\n');
     const at = lines.flatMap((l, i) => (l === 'G0 A0' ? [i] : []));
     expect(at.length).toBe(2);
-    for (const i of at) expect(lines[i - 1]).toBe(`G0 Z${a.program.home.z}`);
+    expect(lines[at[0]! - 1]).toBe(`G0 Z${a.program.home.z}`);
+    expect(lines.slice(at[1]! - 2, at[1]!)).toEqual([`G0 Z${a.program.home.z}`, 'G0 A-5']);
     expect(text).toMatch(/\(rotary: A along X, chuck on the left, \+A turns the top to the back; X0 = jaw face, Y0 Z0 on the axis, A0 as set\)/);
   });
 

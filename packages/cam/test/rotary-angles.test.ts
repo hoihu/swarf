@@ -67,8 +67,8 @@ describe('the collar: three holes round', () => {
   const text = emit(job, a.program).text;
 
   it('turns 0 → 120 → 240, then back to 0 for the drill, arriving forwards (5° short, then on)', () => {
-    // A0 at the start, the spot's turns, A240 said again at the tool change, then back round to 0
-    expect(anglesIn(text)).toEqual([0, 120, 240, 240, -5, 0, 120, 240]);
+    // A0 at the start, the spot's turns, A240 said again at the tool change (from 235), then back round to 0
+    expect(anglesIn(text)).toEqual([0, 120, 240, 235, 240, -5, 0, 120, 240]);
   });
 
   it('drills each hole at its own angle: the bar beside them is left', () => {
@@ -95,8 +95,8 @@ describe('the positive approach', () => {
   const text = emit(job, analyze(job).program).text;
 
   it('appears only when arriving backwards', () => {
-    // 0 → 90 forwards: straight there; 90 → 0 backwards: past to -5, then on to 0
-    expect(anglesIn(text)).toEqual([0, 90, 90, -5, 0, 90]);
+    // 0 → 90 forwards: straight there; 90 again after the tool change from 85; 90 → 0 backwards: past to -5, then on to 0
+    expect(anglesIn(text)).toEqual([0, 90, 85, 90, -5, 0, 90]);
   });
 
   it('is off with approach direct', () => {
@@ -108,8 +108,8 @@ describe('the positive approach', () => {
   it('goes the machine’s positive way when +A turns the top to the front', () => {
     const j = read('pin-two-angles');
     j.machine.rotary!.positive = 'top-to-front';
-    // written negated: 0 → -90 is backwards for the machine, so it goes to -95 first
-    expect(anglesIn(emit(j, analyze(j).program).text)).toEqual([0, -95, -90, -90, 0, -95, -90]);
+    // written negated: 0 → -90 is backwards for the machine, so it goes to -95 first (after the tool change too)
+    expect(anglesIn(emit(j, analyze(j).program).text)).toEqual([0, -95, -90, -95, -90, 0, -95, -90]);
   });
 });
 
@@ -172,5 +172,50 @@ describe('angles that are refused', () => {
     const job = read('pin-two-angles');
     job.operations = job.operations.slice(0, 1).map((o) => ({ ...o, a: -270 }) as Job['operations'][number]);
     expect(analyze(job).program.segments[0]!.label).toMatch(/at 90°$/);
+  });
+});
+
+describe('after a tool change (A5b)', () => {
+  /** The lines from the last M0 to the X/Y move home: what says A again. */
+  const afterM0 = (text: string) => {
+    const lines = text.split('\n');
+    const k = lines.lastIndexOf('M0');
+    const end = lines.findIndex((l, i) => i > k && /^G0 X/.test(l));
+    return lines.slice(k + 4, end);
+  };
+  const pin = (r: Partial<NonNullable<Job['machine']['rotary']>> = {}) => {
+    const j = read('pin-two-angles');
+    j.machine.rotary = { ...j.machine.rotary!, ...r };
+    return j;
+  };
+  const clean = (j: Job) => {
+    const a = analyze(j);
+    expect(errors(a.diagnostics)).toEqual([]);
+    const text = emit(j, a.program).text;
+    expect(lint(j, text)).toEqual([]);
+    const r = runnable(j, a);
+    expect(r.ok && r.text).toBe(text);
+    return text;
+  };
+
+  it('comes back onto the angle from the positive side: 5° short, then on', () => {
+    expect(afterM0(clean(pin()))).toEqual(['G0 A85', 'G0 A90']);
+  });
+
+  it('top-to-front: the signs flipped', () => {
+    expect(afterM0(clean(pin({ positive: 'top-to-front' })))).toEqual(['G0 A-95', 'G0 A-90']);
+  });
+
+  it('the passing angle clamped to the travel’s min, a plain move when the angle is at min', () => {
+    expect(afterM0(clean(pin({ positive: 'top-to-front', travel: { min: -92, max: 10 } })))).toEqual(['G0 A-92', 'G0 A-90']);
+    expect(afterM0(clean(pin({ positive: 'top-to-front', travel: { min: -90, max: 10 } })))).toEqual(['G0 A-90']);
+  });
+
+  it('approach direct: the text as before, one plain move', () => {
+    const j = pin({ approach: 'direct' });
+    const text = clean(j);
+    expect(afterM0(text)).toEqual(['G0 A90']);
+    // the first load is as it was too
+    expect(text.split('\n').slice(14, 16)).toEqual(['G0 A0', 'G0 X25 Y0']);
   });
 });

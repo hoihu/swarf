@@ -70,6 +70,14 @@ describe('a clamp on the rotary: the G-code', () => {
     expect(lintGcode(text, 'mill', lintOpts(job, 2))).toEqual([]);
   });
 
+  it('after a tool change: the release and clamp wrap both turns of A (5° short, then on)', () => {
+    const job = clamped('pin-two-angles');
+    expect(errors(job)).toEqual([]);
+    const text = emit(job, analyze(job).program).text;
+    expect(text).toContain(['M0', 'G21 G90 G94 G54', 'G17', 'G0 Z32', ...RELEASE, 'G0 A85', 'G0 A90', ...CLAMP, 'G0 X25 Y0'].join('\n'));
+    expect(lintGcode(text, 'mill', lintOpts(job, 2))).toEqual([]);
+  });
+
   it('the wait is the function\'s, a G4 P0 when it has none', () => {
     const job = clamped('cross-drilled-pin', { p: 0, wait: 0 });
     const text = emit(job, analyze(job).program).text;
