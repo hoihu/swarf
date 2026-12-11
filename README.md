@@ -320,7 +320,12 @@ the top near the jaws and near the free end, turns A by 180° and touches them a
 face. The mean of the two turns is the axis whatever the bar's run-out: Y0 and Z0 go on it (in
 the middle of the touched length), X on the end face. It reports the bar's diameter, how far its
 centre runs off the axis, and how far the axis runs out of line with X per 100 mm in Y and Z
-(reported only: tram the rotary or the tailstock). On the simulator, against a bar 0.3 mm
+(reported only: tram the rotary or the tailstock). Before anything moves it goes through its moves
+on the bar as expected (X0 at its left end, its axis on Y0 Z0) and refuses, naming it and the move,
+if a move or a touch's search would bring the cutter closer than the machine's clearance to the
+rotary's chuck, a tailstock (one typed sits at the free end, so the end face cannot be touched) or
+an obstacle of the job, or if A would turn with the cutter that close to the bar or the chuck (the
+toolpaths' chuck, tailstock and `INDEX_LOW` tests). On the simulator, against a bar 0.3 mm
 off-centre, 0.2 mm undersize, its axis 0.15 mm per 100 mm out of line: the axis to 0.001 mm, the
 diameter and run-out to the micrometre.
 
