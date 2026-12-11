@@ -109,7 +109,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   `fluteLength`, or from the tip when that is not set) and the spindle nose above it
   (`Machine.spindleNose`), as wider cylinders stacked on the cutter, on every move against the
   obstacles and the rotary's chuck (`HOLDER_OBSTACLE`, an error) and against the material left
-  (`HOLDER_CLEARANCE`, a warning). Not given: not checked, nothing changes.
+  (`HOLDER_CLEARANCE`, a warning). Not given: not checked, except that on a rotary job a cut
+  whose cutter edge is within a collet nut's radius (25 mm, an ER32 nut) of the jaws, below the
+  chuck's top, warns once per operation (`ROTARY_NEAR_CHUCK`).
   Outputs (`cam/src/outputs.ts`, docs/design/output-mapping.md): a function an operation or its
   tool wants that the machine has not wired, or does not know (`OUTPUT_UNWIRED`, a warning, an
   error with `controller.unmapped: 'error'`), one on M7 where the controller has none

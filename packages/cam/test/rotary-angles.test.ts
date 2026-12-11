@@ -17,15 +17,16 @@ const anglesIn = (text: string) => [...text.matchAll(/^G0 A(-?[\d.]+)$/gm)].map(
 const lint = (job: Job, text: string) => lintGcode(text, 'mill', { rotary: { letter: 'A', travel: job.machine.rotary!.travel, clear: rotaryOf(job)!.clear } });
 
 describe.each([
-  { name: 'collar-set-screws', labels: ['at 0°, 120°, 240°', 'at 0°, 120°, 240°'] },
-  { name: 'pin-two-angles', labels: ['at 0°', 'at 90°', 'at 0°', 'at 90°'] },
-])('golden $name', ({ name, labels }) => {
+  { name: 'collar-set-screws', labels: ['at 0°, 120°, 240°', 'at 0°, 120°, 240°'], near: ['op1', 'op2'] },
+  { name: 'pin-two-angles', labels: ['at 0°', 'at 90°', 'at 0°', 'at 90°'], near: ['op1', 'op3'] },
+])('golden $name', ({ name, labels, near }) => {
   const job = read(name);
   const a = analyze(job);
   const { text } = emit(job, a.program);
 
   it('passes the checks, lints clean and the gate passes it', () => {
-    expect(a.diagnostics.filter((d) => d.severity !== 'note')).toEqual([]);
+    // warnings: only cuts within a collet nut of the jaws, no holder given (ROTARY_NEAR_CHUCK)
+    expect(a.diagnostics.filter((d) => d.severity !== 'note').map((d) => [d.code, d.opId])).toEqual(near.map((id) => ['ROTARY_NEAR_CHUCK', id]));
     expect(lint(job, text)).toEqual([]);
     const r = runnable(job, a);
     expect(r.ok && r.text).toBe(text);

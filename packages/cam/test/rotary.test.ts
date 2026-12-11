@@ -25,8 +25,12 @@ describe('the cross-drilled pin (round stock at A0)', () => {
   const a = analyze(job);
   const { text } = emit(job, a.program);
 
-  it('passes the checks, with no warnings', () => {
-    expect(a.diagnostics.filter((d) => d.severity !== 'note')).toEqual([]);
+  it('passes the checks; its only warnings: the hole at X25 is within a collet nut of the jaws, the holder not given', () => {
+    expect(errors(a.diagnostics)).toEqual([]);
+    expect(a.diagnostics.filter((d) => d.severity === 'warning').map((d) => [d.code, d.opId])).toEqual([
+      ['ROTARY_NEAR_CHUCK', 'op1'],
+      ['ROTARY_NEAR_CHUCK', 'op2'],
+    ]);
     expect(a.material).toBeInstanceOf(RotaryMaterial);
   });
 
@@ -128,6 +132,55 @@ describe('rotary checks', () => {
     job.tools.push({ id: 1, name: 'Endmill Ø6', type: 'endmill', diameter: 6 });
     job.operations = [Job.shape.operations.element.parse({ type: 'mill_face', tool: 1, z: 5 })];
     expect(analyze(job).diagnostics.find((d) => d.code === 'OP_INVALID')?.message).toMatch(/round stock/);
+  });
+});
+
+describe('ROTARY_NEAR_CHUCK: a cut near the jaws with no holder or spindle nose given', () => {
+  /** The pin with one Ø5 hole at x (no spot), its op id "near". */
+  const drilledAt = (x: number, edit: (job: Job) => void = () => {}) => {
+    const job = pin();
+    job.operations = [{ ...(job.operations[1] as Extract<Job['operations'][number], { type: 'mill_drill' }>), id: 'near', points: [{ x, y: 0 }] }];
+    edit(job);
+    return analyze(job).diagnostics.filter((d) => d.code === 'ROTARY_NEAR_CHUCK');
+  };
+
+  it('a hole a few mm from the jaws warns once, with the operation', () => {
+    const d = drilledAt(6);
+    expect(d.length).toBe(1);
+    expect(d[0]).toMatchObject({ severity: 'warning', opId: 'near' });
+    expect(d[0]!.move).toBeTypeOf('number');
+    expect(d[0]!.message).toMatch(/holder/);
+  });
+
+  it('the same hole 30 mm from the jaws does not', () => {
+    expect(drilledAt(30)).toEqual([]);
+  });
+
+  it('not when the holder or the spindle nose is given: the holder check applies', () => {
+    expect(drilledAt(6, (job) => (job.tools[0]!.holder = { diameter: 50, length: 30 }))).toEqual([]);
+    expect(drilledAt(6, (job) => (job.machine.spindleNose = { diameter: 60 }))).toEqual([]);
+  });
+
+  it('with the chuck on the right, near its jaws (and not near the free end on the left)', () => {
+    const right = (job: Job) => (job.machine.rotary = { ...job.machine.rotary!, chuckSide: 'right' });
+    expect(drilledAt(34, right).length).toBe(1);
+    expect(drilledAt(6, right)).toEqual([]);
+  });
+
+  it('not for a cut above the chuck\'s top', () => {
+    const job = pin();
+    const p: Program = { ...analyze(job).program, segments: [{ opId: 'op1', label: 'x', tool: 3, rpm: 1000, moves: [{ type: 'feed', to: { x: 6, y: 0, z: 31 }, f: 100 }] }] };
+    expect(simulate(job, p).diagnostics.map((d) => d.code)).not.toContain('ROTARY_NEAR_CHUCK');
+    const low: Program = { ...p, segments: [{ ...p.segments[0]!, moves: [{ type: 'feed', to: { x: 6, y: 0, z: 29 }, f: 100 }] }] };
+    expect(simulate(job, low).diagnostics.map((d) => d.code)).toContain('ROTARY_NEAR_CHUCK');
+  });
+
+  it('never on a block job', () => {
+    // the mill example, a block, on a machine that has the rotary fitted: a hole near X0 is not near any jaws
+    const job = EXAMPLES.mill();
+    job.machine.rotary = pin().machine.rotary;
+    job.operations = [{ id: 'near', type: 'mill_drill', tool: job.tools.find((t) => t.type === 'drill')!.id, points: [{ x: 3, y: 10 }], zBottom: -3 }] as Job['operations'];
+    expect(codes(job)).not.toContain('ROTARY_NEAR_CHUCK');
   });
 });
 
