@@ -258,7 +258,7 @@ No existing check is changed or weakened. Round stock on a rotary adds these.
 | `A_RANGE` | error | an angle outside the rotary's travel, when it is not continuous. |
 | `ROTARY_CHUCK` | error | any move, rapids too, brings the tool into the chuck's cylinder. |
 | `TAILSTOCK` | error | the same for the tailstock's centre and barrel. |
-| `ROTARY_NEAR_CHUCK` | warning | a cut within a collet nut's radius (17 mm until the holder check exists) of the jaws, below the chuck's top: the spindle nose may meet the chuck. Not built: the holder check (S7/G9) checks the holder and the spindle nose against the chuck (`HOLDER_OBSTACLE`) when their sizes are given. Still open: a warning when they are not. |
+| `ROTARY_NEAR_CHUCK` | warning | built (S7b): when neither the tool's holder nor the spindle nose is given, a cut (not a rapid) whose cutter edge is within a collet nut's radius of the jaws, on the bar side, below the chuck's top: the nut may meet the chuck. Once per operation. The radius is 25 mm (an ER32 nut, Ø50, the larger and safer guess; 17 mm, an ER20's, was the first plan). When their sizes are given the holder check (S7/G9, `HOLDER_OBSTACLE`) checks them exactly instead. |
 | `A_SPEED` | error | wrapped phase: a move asks A to turn faster than `rotary.maxRate`. The generator lowers the feed first and notes it (`SPEED_LIMIT`), so this is a second line of defence. |
 | `WRAP_OFF_AXIS` | error | wrapped phase: a wrapped move with the tool not over the axis (Y ≠ 0). |
 
@@ -399,7 +399,8 @@ today; whether that includes A is the controller's configuration.
    turning the same way.
 4. **The spindle nose against the chuck.** Only the cutter is checked today. On a rotary the
    chuck is large, close and hard. The holder check (S7/G9) is in, when the holder's and the nose's
-   sizes are given; `ROTARY_NEAR_CHUCK` (for when they are not) is not built.
+   sizes are given; when they are not, a cut within a collet nut's radius of the jaws warns
+   (`ROTARY_NEAR_CHUCK`).
 5. **Holding.** A stepper through a belt or worm holds the part against cutting torque only
    elastically, and backlash lets it shift. Mitigation: indexed first, approach from one side,
    notes for heavy cuts off the axis, the usual depths per pass (not raised). Whether the

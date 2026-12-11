@@ -46,6 +46,12 @@ export const inRound = (p: Vec3, r: number, c: Round, grow = 0): boolean => {
 const fmt = (p: Vec3, lathe: boolean) => (lathe ? `X${(p.x * 2).toFixed(2)} Z${p.z.toFixed(2)}` : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)}`);
 
 /**
+ * The collet nut's radius taken when neither the tool's holder nor the spindle nose is given
+ * (ROTARY_NEAR_CHUCK): an ER32 nut, Ø50, the larger and safer guess than the 17 mm of an ER20.
+ */
+const NUT_R = 25;
+
+/**
  * Run the material model over the first `upTo` moves (all by default) and report problems.
  * `walls`: note where the cutter leaves walls in the material, for drawing it (MillMaterial.ex/ey); the checks do not need it.
  * `aligned`: the program as it will be emitted for the block as measured (align.ts); the clamps and
@@ -177,6 +183,10 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
           const q = [from, ...pts].find((q) => inRound(up(q, s.dz), s.r, c!));
           if (q && !p && !t) once({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into ${what} with the tip near ${fmt(q, false)}: keep it clear of ${c === rot.chuck ? 'the jaws' : 'it'}, or use a longer tool.`, opId, move: index });
         }
+      // the holder's size unknown: a cut whose cutter edge comes within a nut's radius of the jaws, below the chuck's top
+      const jaw = rot.chuck.x0 > 0 ? rot.chuck.x0 : rot.chuck.x1;
+      const near = !p && move.type !== 'rapid' && !above(tool).length && pts.find((q) => q.z < rot.chuck.r && Math.abs(q.x - jaw) - r < NUT_R);
+      if (near) once({ severity: 'warning', code: 'ROTARY_NEAR_CHUCK', message: `T${tool.id} cuts ${(Math.abs(near.x - jaw) - r).toFixed(1)} mm from the rotary's jaws, below the chuck's top, near ${fmt(near, false)}: its collet nut may meet the chuck. Keep the cut further from the jaws, or give the tool's holder Ø and length (or the spindle nose) so the exact check runs.`, opId, move: index });
       if (p) once({ severity: 'error', code: 'ROTARY_CHUCK', message: `T${tool.id} runs into the rotary's chuck (Ø${rot.chuck.r * 2}, X${rot.chuck.x0} to X${rot.chuck.x1}) near ${fmt(p, false)}: keep it clear of the jaws.`, opId, move: index });
       if (t) once({ severity: 'error', code: 'TAILSTOCK', message: `T${tool.id} runs into the tailstock (its centre and barrel, Ø${rot.tail!.r * 2}, X${rot.tail!.x0} to X${rot.tail!.x1}) near ${fmt(t, false)}: keep the cuts on the bar, clear of its free end.`, opId, move: index });
     }

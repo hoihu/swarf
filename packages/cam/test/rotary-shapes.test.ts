@@ -27,7 +27,8 @@ describe('golden knob-flutes: Ø30 knob with 8 flutes and an engraved mark', () 
   const { text } = emit(job, a.program);
 
   it('passes the checks, lints clean and the gate passes it', () => {
-    expect(a.diagnostics.filter((d) => d.severity !== 'note')).toEqual([]);
+    // warnings: only cuts within a collet nut of the jaws, no holder given (ROTARY_NEAR_CHUCK)
+    expect(a.diagnostics.filter((d) => d.severity !== 'note').map((d) => [d.code, d.opId])).toEqual([['ROTARY_NEAR_CHUCK', 'op1'], ['ROTARY_NEAR_CHUCK', 'op2']]);
     expect(lintGcode(text, 'mill', { rotary: { letter: 'A', travel: 'continuous', clear: rotaryOf(job)!.clear } })).toEqual([]);
     const r = runnable(job, a);
     expect(r.ok && r.text).toBe(text);
