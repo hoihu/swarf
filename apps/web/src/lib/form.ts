@@ -103,6 +103,7 @@ const LABELS: Record<string, [string, string?]> = {
   type: ['Type'],
   edgeLength: ['Cutting edge length', 'mm'],
   fluteLength: ['Flute length', 'mm'],
+  stickOut: ['Stick-out', 'mm'],
   flutes: ['Flutes'],
   centerCutting: ['Centre cutting'],
   toolMaterial: ['Tool material'],
@@ -157,7 +158,7 @@ const toolFields: Field[] = [
   { key: 'holderDiameter', label: 'Holder Ø', unit: 'mm', kind: 'number', required: false, help: HOLDER_HELP },
   { key: 'holderLength', label: 'Holder length', unit: 'mm', kind: 'number', required: false },
 ];
-const MILL_ONLY = ['holderDiameter', 'holderLength'];
+const MILL_ONLY = ['holderDiameter', 'holderLength', 'stickOut'];
 
 /** A tool as the form shows it (the holder as two numbers), and the form's value back as a tool (to parse). */
 export function toolValue(t: Record<string, unknown>): Record<string, unknown> {

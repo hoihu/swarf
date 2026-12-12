@@ -105,13 +105,17 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   barrel when one is set), a turn of A with the tool inside the swing of the
   bar or the chuck plus the clearance (`INDEX_LOW`), a turn that is not a rapid alone
   (`INDEX_MOVES`), and an angle, as written, outside the rotary's travel (`A_RANGE`).
-  Mill, when given: the tool's holder (`Tool.holder`: Ø and length, from the end of the flutes,
-  `fluteLength`, or from the tip when that is not set) and the spindle nose above it
+  Mill, when given: the tool's holder (`Tool.holder`: Ø and length, from the typed stick-out,
+  `Tool.stickOut`, else from the end of the flutes, `fluteLength`, or from the tip when neither is
+  set) and the spindle nose above it
   (`Machine.spindleNose`), as wider cylinders stacked on the cutter, on every move against the
   obstacles and the rotary's chuck (`HOLDER_OBSTACLE`, an error) and against the material left
   (`HOLDER_CLEARANCE`, a warning). Not given: not checked, except that on a rotary job a cut
   whose cutter edge is within a collet nut's radius (25 mm, an ER32 nut) of the jaws, below the
-  chuck's top, warns once per operation (`ROTARY_NEAR_CHUCK`).
+  chuck's top, warns once per operation (`ROTARY_NEAR_CHUCK`); with a typed stick-out the nut
+  is taken from that height over the tip, and the warning only comes when it is below the chuck's
+  top. A typed stick-out less than the setup sheet's "at least N mm out of the holder" warns
+  (`STICKOUT_SHORT`) and the sheet's line for the tool says what was given.
   Outputs (`cam/src/outputs.ts`, docs/design/output-mapping.md): a function an operation or its
   tool wants that the machine has not wired, or does not know (`OUTPUT_UNWIRED`, a warning, an
   error with `controller.unmapped: 'error'`), one on M7 where the controller has none

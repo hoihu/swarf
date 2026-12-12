@@ -191,6 +191,8 @@ export const Tool = z.object({
    * the spindle nose. Checked against clamps and the material; absent: only the cutter is.
    */
   holder: z.object({ diameter: pos, length: pos }).optional(),
+  /** Mill: how far the tip stands out of the holder (tip to the bottom face of the collet nut/chuck). Absent: not known. */
+  stickOut: pos.optional().describe('Mill: how far the tip stands out of the holder, mm (tip to the bottom face of the collet nut or chuck); absent: not known'),
   functions: z
     .array(FunctionId)
     .max(4)

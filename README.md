@@ -651,7 +651,11 @@ clamps (on round stock, above the bar, the rotary's chuck and a tailstock, the h
 wherever the tool cuts), stored offsets, then every operation with rpm, feed, deepest point and time. The drawing
 is the job from above (mill) or from the side (lathe) with the zero and the cuts. Errors from the
 checks are printed at the top. The stick-out is geometry only (top of the highest thing minus
-the deepest cut, plus 2 mm): the sheet does not know your holder's shape.
+the deepest cut, plus 2 mm): the sheet does not know your holder's shape. A mill tool may say how
+far it stands out of its holder (Stick-out, tip to the bottom of the nut): the holder checks then
+start there instead of at the end of the flutes, the rotary's near-the-jaws warning only comes
+when the nut really is below the chuck's top, and a stick-out less than the sheet asks for is the
+warning `STICKOUT_SHORT` (and the sheet's line says "you gave N mm").
 
 ## Safety
 
