@@ -1,4 +1,5 @@
 // N5a: a check error on a mill rectangle works out its own fix, an edit of the operation's own sides.
+// N5b: the fix keeps a margin of 0.5 mm when it can, and a circular pocket gets one too.
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES, Job, analyze, withIds, errorsOf, suggest, type Diagnostic } from '../src/index.ts';
 import type { JobInput, OperationInput } from '../src/schema.ts';
@@ -24,11 +25,12 @@ describe('suggest: OBSTACLE', () => {
       const s = suggest(job, first(job, 'OBSTACLE'));
       expect(s).toMatchObject({ opId: 'op1', field: 'w', from: 40 });
       expect(s!.to).toBeLessThan(40);
-      expect(s!.text).toMatch(/^Ends at X[\d.]+ instead of X50: clears clamp 1 by [\d.]+ mm\.$/);
+      expect(s!.text).toMatch(/^Ends at X[\d.]+ instead of X50: clears clamp 1 by 0\.[5-6]\d mm\.$/);
       // applied: no error at all
       expect(errors(edited(job, 'op1', s!.set))).toEqual([]);
-      // the smallest to 0.1 mm: one step less still runs into the clamp
-      expect(errors(edited(job, 'op1', { w: s!.to + 0.1 })).map((d) => d.code)).toContain('OBSTACLE');
+      // the smallest to 0.1 mm, then 0.5 mm more: 0.6 mm less taken in still runs into the clamp
+      expect(errors(edited(job, 'op1', { w: s!.to + 0.6 })).map((d) => d.code)).toContain('OBSTACLE');
+      expect(errors(edited(job, 'op1', { w: s!.to + 0.5 }))).toEqual([]);
     });
   }
 
@@ -37,9 +39,34 @@ describe('suggest: OBSTACLE', () => {
     const s = suggest(job, first(job, 'OBSTACLE'))!;
     expect(s).toMatchObject({ field: 'x', from: 10 });
     expect(s.set.x! + s.set.w!).toBeCloseTo(50, 6);
-    expect(s.text).toMatch(/^Starts at X[\d.]+ instead of X10: clears clamp 1 by/);
+    expect(s.text).toMatch(/^Starts at X[\d.]+ instead of X10: clears clamp 1 by 0\.[5-6]\d mm\.$/);
     expect(errors(edited(job, 'op1', s.set))).toEqual([]);
-    expect(errors(edited(job, 'op1', { x: s.set.x! - 0.1, w: s.set.w! + 0.1 })).map((d) => d.code)).toContain('OBSTACLE');
+    expect(errors(edited(job, 'op1', { x: s.set.x! - 0.6, w: s.set.w! + 0.6 })).map((d) => d.code)).toContain('OBSTACLE');
+    expect(errors(edited(job, 'op1', { x: s.set.x! - 0.5, w: s.set.w! + 0.5 }))).toEqual([]);
+  });
+
+  it('when only the edit right at the clamp is within half the pocket, it says there is no margin', () => {
+    // the right end must come in about 20.2 of the 40: 0.5 mm more would be over half
+    const job = withOps('mill', [pocket()], { obstacles: [{ ...clamp, x0: 30.2 }] });
+    const s = suggest(job, first(job, 'OBSTACLE'))!;
+    expect(s).toMatchObject({ field: 'w', from: 40 });
+    expect(s.to).toBeGreaterThanOrEqual(20);
+    expect(s.text).toMatch(/^Ends at X[\d.]+ instead of X50: clears clamp 1 by 0\.0\d mm with no margin to spare\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+    expect(errors(edited(job, 'op1', { w: s.to + 0.1 })).map((d) => d.code)).toContain('OBSTACLE');
+  });
+
+  it('when the budget runs out at the margin, the edit right at the clamp is offered and says so', () => {
+    const job = withOps('mill', [pocket()], { obstacles: [clamp] });
+    const d = first(job, 'OBSTACLE');
+    // the fewest analyses that give any suggestion: the search is done, the margin step is not
+    let n = 1;
+    while (!suggest(job, d, { maxAnalyses: n, maxMs: 60_000 }) && n < 40) n++;
+    const s = suggest(job, d, { maxAnalyses: n, maxMs: 60_000 })!;
+    expect(s.text).toMatch(/with no margin to spare\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+    expect(errors(edited(job, 'op1', { w: s.to + 0.1 })).map((d) => d.code)).toContain('OBSTACLE');
+    expect(suggest(job, d, { maxAnalyses: n + 1, maxMs: 60_000 })!.text).not.toMatch(/margin/);
   });
 
   it('a clamp in the middle of the pocket: no edit of the sides clears it, so no suggestion', () => {
@@ -64,7 +91,45 @@ describe('suggest: OUT_OF_RANGE', () => {
     expect(s).toMatchObject({ opId: 'op1', field: 'w', from: 40 });
     expect(s!.text).toMatch(/^Ends at X[\d.]+ instead of X310: stays inside the machine's travel\.$/);
     expect(errors(edited(job, 'op1', s!.set))).toEqual([]);
-    expect(errors(edited(job, 'op1', { w: s!.to + 0.1 })).map((d) => d.code)).toContain('OUT_OF_RANGE');
+    expect(errors(edited(job, 'op1', { w: s!.to + 0.6 })).map((d) => d.code)).toContain('OUT_OF_RANGE');
+    expect(errors(edited(job, 'op1', { w: s!.to + 0.5 }))).toEqual([]);
+  });
+});
+
+describe('suggest: mill_pocket_circle', () => {
+  const circle = (patch: Partial<OperationInput> = {}): OperationInput => ({ type: 'mill_pocket_circle', tool: 1, cx: 30, cy: 25, diameter: 30, zBottom: -2, ...patch }) as OperationInput;
+
+  it('into a clamp: a smaller pocket, with 0.5 mm to spare', () => {
+    // the pocket reaches X45; the clamp starts at X42
+    const job = withOps('mill', [circle()], { obstacles: [{ name: 'clamp 1', x0: 42, y0: 15, x1: 60, y1: 35, top: 5 }] });
+    const s = suggest(job, first(job, 'OBSTACLE'))!;
+    expect(s).toMatchObject({ opId: 'op1', field: 'diameter', from: 30 });
+    expect(s.set).toEqual({ diameter: s.to });
+    expect(s.text).toMatch(/^Ø[\d.]+ instead of Ø30: clears clamp 1 by 0\.[5-6]\d mm\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+    // the smallest Ø to 0.1 mm, then 1 mm less (0.5 mm on the radius)
+    expect(errors(edited(job, 'op1', { diameter: s.to + 1 }))).toEqual([]);
+    expect(errors(edited(job, 'op1', { diameter: s.to + 1.1 })).map((d) => d.code)).toContain('OBSTACLE');
+  });
+
+  it('a pocket no bigger than twice the tool has no room to get smaller: no suggestion', () => {
+    // Ø7 with the Ø6 tool: it may only come down to Ø6, and only Ø5 would clear a clamp at X32.5
+    const job = withOps('mill', [circle({ diameter: 7 })], { obstacles: [{ name: 'clamp 1', x0: 32.5, y0: 15, x1: 60, y1: 35, top: 5 }] });
+    expect(suggest(job, first(job, 'OBSTACLE'))).toBeNull();
+  });
+
+  it('past the end of the X travel: a smaller pocket inside it', () => {
+    const big: Partial<JobInput> = { stock: { kind: 'block', x: 320, y: 100, z: 15, top: 0 } };
+    const job = withOps('mill', [circle({ cx: 290, diameter: 30 })], big);
+    const s = suggest(job, first(job, 'OUT_OF_RANGE'))!;
+    expect(s).toMatchObject({ field: 'diameter', from: 30 });
+    expect(s.text).toMatch(/^Ø[\d.]+ instead of Ø30: stays inside the machine's travel\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+  });
+
+  it('a clamp over the centre: no smaller pocket clears it, so no suggestion', () => {
+    const job = withOps('mill', [circle()], { obstacles: [{ name: 'clamp 1', x0: 25, y0: 20, x1: 35, y1: 30, top: 5 }] });
+    expect(suggest(job, first(job, 'OBSTACLE'))).toBeNull();
   });
 });
 

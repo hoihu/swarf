@@ -1,7 +1,8 @@
 /**
  * Checks that work out their own fix (N5a, mill): for a check error on an operation, search the
  * bounded edits of that operation's own parameters, with the whole analysis as the oracle, and
- * offer the smallest one after which the job has no error at all. Only ever an edit of the job's
+ * offer the smallest one after which the job has no error at all, with a margin when there is
+ * room (N5b; a circular pocket gets smaller). Only ever an edit of the job's
  * operation: never of a check, a limit, the machine, a clamp, the stock or the tool. Computed
  * after the checks, on demand; it changes nothing that blocks.
  */
@@ -15,44 +16,64 @@ import { samplePath } from './sim.ts';
 export interface Suggestion {
   opId: string;
   /** The parameter the suggestion is about, and its value now and after. */
-  field: 'x' | 'y' | 'w' | 'h';
+  field: 'x' | 'y' | 'w' | 'h' | 'diameter';
   from: number;
   to: number;
   /** Everything the edit sets on the operation (moving a start in also takes the width in, so the far side stays). */
-  set: Partial<Record<'x' | 'y' | 'w' | 'h', number>>;
+  set: Partial<Record<'x' | 'y' | 'w' | 'h' | 'diameter', number>>;
   text: string;
 }
-
-type Rect = { x: number; y: number; w: number; h: number };
-/** One side of a rectangle brought in by d mm: what it sets, and the side's coordinate before and after. */
-interface Side {
-  field: Suggestion['field'];
-  axis: 'X' | 'Y';
-  ends: boolean;
-  size: (r: Rect) => number;
-  set: (r: Rect, d: number) => Suggestion['set'];
-  at: (r: Rect) => number;
-}
-const SIDES: Side[] = [
-  { field: 'w', axis: 'X', ends: true, size: (r) => r.w, set: (r, d) => ({ w: r.w - d }), at: (r) => r.x + r.w },
-  { field: 'h', axis: 'Y', ends: true, size: (r) => r.h, set: (r, d) => ({ h: r.h - d }), at: (r) => r.y + r.h },
-  { field: 'x', axis: 'X', ends: false, size: (r) => r.w, set: (r, d) => ({ x: r.x + d, w: r.w - d }), at: (r) => r.x },
-  { field: 'y', axis: 'Y', ends: false, size: (r) => r.h, set: (r, d) => ({ y: r.y + d, h: r.h - d }), at: (r) => r.y },
-];
-
-/**
- * Which errors are searched, and on which operations: the clamps and the travel, on the mill's
- * rectangles, where taking a side in is a plain edit of the op's own x, y, w, h.
- */
-const CANDIDATES: Record<string, Partial<Record<Operation['type'], Side[]>>> = {
-  OBSTACLE: { mill_pocket_rect: SIDES, mill_contour_rect: SIDES },
-  OUT_OF_RANGE: { mill_pocket_rect: SIDES, mill_contour_rect: SIDES },
-};
 
 /** Steps of the search: a side comes in by whole steps, at most half the rectangle. */
 const STEP = 0.1;
 const MAX_ANALYSES = 20;
 const MAX_MS = 1500;
+/** Steps taken in past the smallest clean edit (0.5 mm): right at the clamp or the travel's end is no margin for a real setup (a clamp set down a little off, a stock edge not quite where it was touched off). */
+const MARGIN = 5;
+type Rect = { x: number; y: number; w: number; h: number; diameter: number };
+/** One side of a rectangle (or a circle's size) brought in by d mm: what it sets, how far it may come in, and what it says. */
+interface Side {
+  field: Suggestion['field'];
+  /** How far in it may come: at most half the size (a circle: and never smaller than the tool, which generation refuses). */
+  most: (r: Rect, tool: number) => number;
+  set: (r: Rect, d: number) => Suggestion['set'];
+  /** Steps of the margin: the wall moves by the margin (a diameter takes twice as many, its wall moves half a step). */
+  margin: number;
+  where: (before: Rect, after: Rect) => string;
+}
+const side = (field: 'w' | 'h' | 'x' | 'y'): Side => {
+  const [axis, start, size] = field === 'w' || field === 'x' ? (['X', 'x', 'w'] as const) : (['Y', 'y', 'h'] as const);
+  const ends = field === size;
+  const at = (r: Rect) => (ends ? r[start] + r[size] : r[start]);
+  return {
+    field,
+    most: (r) => r[size] / 2,
+    margin: MARGIN,
+    set: (r, d) => (ends ? { [size]: r[size] - d } : { [start]: r[start] + d, [size]: r[size] - d }),
+    where: (b, a) => `${ends ? 'Ends' : 'Starts'} at ${axis}${mm(at(a))} instead of ${axis}${mm(at(b))}`,
+  };
+};
+const SIDES: Side[] = (['w', 'h', 'x', 'y'] as const).map(side);
+const SIZE: Side[] = [
+  {
+    field: 'diameter',
+    most: (r, tool) => Math.min(r.diameter / 2, r.diameter - tool),
+    set: (r, d) => ({ diameter: r.diameter - d }),
+    margin: 2 * MARGIN,
+    where: (b, a) => `Ø${mm(a.diameter)} instead of Ø${mm(b.diameter)}`,
+  },
+];
+
+/**
+ * Which errors are searched, and on which operations: the clamps and the travel, on the mill's
+ * rectangles, where taking a side in is a plain edit of the op's own x, y, w, h, and on the
+ * circular pocket, made smaller about its centre (moving the centre is not searched).
+ */
+const CANDIDATES: Record<string, Partial<Record<Operation['type'], Side[]>>> = {
+  OBSTACLE: { mill_pocket_rect: SIDES, mill_contour_rect: SIDES, mill_pocket_circle: SIZE },
+  OUT_OF_RANGE: { mill_pocket_rect: SIDES, mill_contour_rect: SIDES, mill_pocket_circle: SIZE },
+};
+
 /** Clean up float noise in an edited value (x + n × 0.1). */
 const tidy = (v: number) => Math.round(v * 1e6) / 1e6;
 const mm = (v: number) => `${tidy(Math.round(v * 100) / 100)}`;
@@ -66,6 +87,7 @@ export function suggest(given: Job, d: Diagnostic, o: { maxAnalyses?: number; ma
   // another setup's part could change with this one: not searched
   if (!op || !sides || job.setups?.others.length) return null;
   const rect = op as unknown as Rect;
+  const tool = toolOf(job, (op as { tool?: number }).tool)?.diameter ?? 0;
   const deadline = performance.now() + (o.maxMs ?? MAX_MS);
   let budget = o.maxAnalyses ?? MAX_ANALYSES;
   let out = false;
@@ -81,9 +103,10 @@ export function suggest(given: Job, d: Diagnostic, o: { maxAnalyses?: number; ma
   };
 
   let best: { side: Side; n: number; a: Analysis } | null = null;
-  for (const side of SIDES.filter((s) => sides.includes(s))) {
+  const most = (side: Side) => Math.floor(tidy(side.most(rect, tool) / STEP));
+  for (const side of sides) {
     // more than the best so far is no better; no clean edit at the far end, none in between (the clamp or the travel only gets further away)
-    let hi = Math.min(Math.floor(side.size(rect) / 2 / STEP), best ? best.n - 1 : Infinity);
+    let hi = Math.min(most(side), best ? best.n - 1 : Infinity);
     if (hi < 1) continue;
     let a = clean(side, hi);
     if (!a) continue;
@@ -98,12 +121,14 @@ export function suggest(given: Job, d: Diagnostic, o: { maxAnalyses?: number; ma
   }
   if (out || !best) return null;
 
+  // the margin, if the job is still clean there and it stays within the bound; else (or out of time) the edit right at it, and say so
+  const m = best.n + best.side.margin;
+  const wide = m <= most(best.side) && clean(best.side, m);
+  if (wide) best = { ...best, n: m, a: wide };
   const { side, n, a } = best;
   const set = Object.fromEntries(Object.entries(side.set(rect, n * STEP)).map(([k, v]) => [k, tidy(v)])) as Suggestion['set'];
-  const after = side.at({ ...rect, ...set });
-  const where = `${side.ends ? 'Ends' : 'Starts'} at ${side.axis}${mm(after)} instead of ${side.axis}${mm(side.at(rect))}`;
-  const why = d.code === 'OBSTACLE' ? clearance(job, a, op.id!) : "stays inside the machine's travel";
-  return { opId: op.id!, field: side.field, from: rect[side.field], to: set[side.field]!, set, text: `${where}: ${why}.` };
+  const why = (d.code === 'OBSTACLE' ? clearance(job, a, op.id!) : "stays inside the machine's travel") + (wide ? '' : ' with no margin to spare');
+  return { opId: op.id!, field: side.field, from: rect[side.field], to: set[side.field]!, set, text: `${side.where(rect, { ...rect, ...set })}: ${why}.` };
 }
 
 /** How far the edited operation's cutter stays from the nearest clamp below its top. */
