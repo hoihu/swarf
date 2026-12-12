@@ -192,6 +192,18 @@ describe('the rotary in the job state', () => {
   });
 });
 
+describe('tools in the job state', () => {
+  it('a mill tool shows its holder and stick-out when given, nothing more without', () => {
+    const job = EXAMPLES.mill();
+    const t = job.tools.find((x) => x.type === 'endmill')!;
+    const line = (j: Job) => formatJobContext(j).split('\n').find((l) => l.startsWith(`  T${t.id} `))!;
+    const before = line(job);
+    expect(before).not.toMatch(/holder|stick-out/);
+    const ctx = line({ ...job, tools: job.tools.map((x) => (x === t ? { ...x, holder: { diameter: 50, length: 40 }, stickOut: 35 } : x)) });
+    expect(ctx).toBe(`${before}; holder Ø50 × 40 mm; stick-out 35 mm`);
+  });
+});
+
 describe('the rotary in the prompt', () => {
   it('the in-app prompt and the MCP instructions say the same of it', () => {
     for (const text of [SYSTEM_PROMPT, MCP_INSTRUCTIONS]) {
