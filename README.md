@@ -647,7 +647,8 @@ the reason. Overall length and the holder are not taken: give the holder on the 
 the browser's dialog: stock and material, the zero in words, the clamps and jaws the job knows of
 (on the lathe, where the jaws are and how close the tools come; on the rotary, which way +A turns, the angles in the order they are cut, as the machine is told them, and the height the tool rises to before A turns), your setup notes (Setup → How it is held, or tell the assistant), the tools in the order the program stops for them with a box to
 tick, how far each goes and the least stick-out that keeps the holder above the stock and the
-clamps, stored offsets, then every operation with rpm, feed, deepest point and time. The drawing
+clamps (on round stock, above the bar, the rotary's chuck and a tailstock, the highest of them
+wherever the tool cuts), stored offsets, then every operation with rpm, feed, deepest point and time. The drawing
 is the job from above (mill) or from the side (lathe) with the zero and the cuts. Errors from the
 checks are printed at the top. The stick-out is geometry only (top of the highest thing minus
 the deepest cut, plus 2 mm): the sheet does not know your holder's shape.

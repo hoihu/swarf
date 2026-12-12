@@ -82,3 +82,45 @@ describe('setup sheet: the rotary page', () => {
     expect(setupSheet(EXAMPLES.lathe(), analyze(EXAMPLES.lathe())).rotary).toBeNull();
   });
 });
+
+describe('setup sheet: how far the tool sticks out on round stock', () => {
+  /** "goes to Z…: at least N mm out of the holder" → [Z, N] */
+  const reach = (s: string) => {
+    const m = /goes to Z([+-]?[\d.]+): at least (-?[\d.]+) mm out of the holder/.exec(s);
+    if (!m) throw new Error(`no reach in "${s}"`);
+    return [Number(m[1]), Number(m[2])] as const;
+  };
+
+  it('the holder clears the top of the bar, the chuck and a tailstock: never a negative stick-out', () => {
+    for (const name of ['cross-drilled-pin', 'collar-set-screws', 'hex-flats', 'knob-flutes', 'pin-two-angles', 'shaft-keyway']) {
+      for (const job of [read(name), withTailstock(read(name), 90)]) {
+        const rot = rotaryOf(job)!;
+        const top = Math.max(rot.bar.r, rot.chuck.r, rot.tail?.r ?? 0);
+        for (const t of setupSheet(job, analyze(job)).tools) {
+          const [zMin, out] = reach(t.reach);
+          expect(out, `${name} T${t.id}`).toBeGreaterThan(0);
+          expect(out, `${name} T${t.id}`).toBeGreaterThanOrEqual(top - zMin);
+        }
+      }
+    }
+  });
+
+  it('the pin: the chamfer mill must stand out past the Ø60 chuck, not just to the axis', () => {
+    const s = setupSheet(read('cross-drilled-pin'), analyze(read('cross-drilled-pin')));
+    // the chuck's top at Z+30, the chamfer down to Z+3.25: 26.75, rounded up, and 2 mm to spare
+    expect(s.tools.map((t) => t.reach)).toEqual([
+      'goes to Z+3.25: at least 29 mm out of the holder',
+      'goes to Z-7: at least 39 mm out of the holder',
+    ]);
+  });
+
+  it('a block job asks for the same stick-out as before', () => {
+    const job = read('tapped-block');
+    expect(setupSheet(job, analyze(job)).tools.map((t) => t.reach)).toEqual([
+      'goes to Z0: at least 2.5 mm out of the holder',
+      'goes to Z-3: at least 5.5 mm out of the holder',
+      'goes to Z-13: at least 15.5 mm out of the holder',
+      'goes to Z-10: at least 12.5 mm out of the holder',
+    ]);
+  });
+});
