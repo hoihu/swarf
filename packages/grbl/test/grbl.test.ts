@@ -382,6 +382,101 @@ describe('simulated controller', () => {
   });
 });
 
+describe('soft limits (simulated controller)', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // homing on ($22=1), soft limits on ($20=1), 200 x 150 x 100 of travel in negative space
+  const limited = { 22: 1, 20: 1, 130: 200, 131: 150, 132: 100 };
+  const open = async (o: ConstructorParameters<typeof SimGrbl>[0]) => {
+    const sim = new SimGrbl({ wco: [-150, -100, -50], mpos: [-100, -50, -10], speed: 300, ...o });
+    const lines: string[] = [];
+    sim.onData((t) => lines.push(...t.split(/\r?\n/).filter(Boolean)));
+    await wait(20);
+    lines.length = 0;
+    const say = async (l: string) => {
+      await sim.write(`${l}\n`);
+      await wait(60);
+    };
+    return { sim, lines, say };
+  };
+
+  it('$20=1 and homed: a G0 beyond the X travel raises ALARM:2 without moving; reset, then $X unlocks', async () => {
+    const { sim, lines, say } = await open({ settings: limited });
+    await say('$H');
+    await say('M3 S1000');
+    lines.length = 0;
+    // X60 in G54 is machine X-90: inside; X160 is machine X10, beyond the top of the travel (0)
+    await say('G0 X160');
+    expect(lines).toEqual(['ALARM:2', '[MSG:Reset to continue]']);
+    expect(sim.pos).toEqual([-100, -50, -10]);
+    expect(sim.state).toBe('Alarm');
+    expect(sim.spindle).toBe(0);
+    // everything but reset and the status is ignored until a reset
+    lines.length = 0;
+    await say('$X');
+    expect(lines).toEqual([]);
+    await sim.write(RT.reset);
+    await wait(20);
+    expect(sim.state).toBe('Alarm');
+    lines.length = 0;
+    await say('G0 X60');
+    expect(lines).toEqual(['error:9']);
+    await say('$X');
+    expect(sim.state).toBe('Idle');
+    await say('G0 X60');
+    await wait(100);
+    expect(sim.pos).toEqual([-90, -50, -10]);
+    await sim.close();
+  });
+
+  it('$20=1 and homed: below the travel (machine X-200 and less) alarms too', async () => {
+    const { sim, lines, say } = await open({ settings: limited, homed: true });
+    await say('G53 G0 X-200.5');
+    expect(lines[0]).toBe('ALARM:2');
+    expect(sim.pos).toEqual([-100, -50, -10]);
+    await sim.close();
+  });
+
+  it('$20=1 and homed: a jog beyond gives error:15 and does not move; one inside runs', async () => {
+    const { sim, lines, say } = await open({ settings: limited, homed: true });
+    await say('$J=G91 Y-120 F3000');
+    expect(lines).toEqual(['error:15']);
+    await wait(60);
+    expect(sim.pos).toEqual([-100, -50, -10]);
+    expect(sim.state).toBe('Idle');
+    lines.length = 0;
+    await say('$J=G91 Y-90 F6000');
+    expect(lines).toEqual(['ok']);
+    await wait(100);
+    expect(sim.pos).toEqual([-100, -140, -10]);
+    await sim.close();
+  });
+
+  it('$20=1 but not homed: no soft limits (grblHAL checks homed axes only)', async () => {
+    const { sim, lines, say } = await open({ settings: limited });
+    await say('G0 X160');
+    expect(lines).toEqual(['ok']);
+    await wait(100);
+    expect(sim.pos[0]).toBeCloseTo(10, 3);
+    await sim.close();
+  });
+
+  it('$20=0: the same out-of-travel move runs as before', async () => {
+    const { sim, lines, say } = await open({ settings: { ...limited, 20: 0 }, homed: true });
+    await say('G0 X160');
+    expect(lines).toEqual(['ok']);
+    await wait(100);
+    expect(sim.pos[0]).toBeCloseTo(10, 3);
+    await sim.close();
+  });
+
+  it('$20=1 is refused while homing is off ($22=0), as grblHAL does (error:10)', async () => {
+    const { sim, lines, say } = await open({});
+    await say('$20=1');
+    expect(lines).toEqual(['error:10']);
+    await sim.close();
+  });
+});
+
 describe('probing (simulated controller)', () => {
   it('G38.2 stops on contact, reports [PRB], answers the line only then, and holds the next lines back', async () => {
     const sim = new SimGrbl({ mpos: [0, 0, -50], speed: 300 });
