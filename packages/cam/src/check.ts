@@ -8,7 +8,7 @@ import { generate, retract, withIds } from './generate.ts';
 import { walk, type Move, type Program } from './program.ts';
 import { alignPieces, alignmentChecks, type Aligned } from './align.ts';
 import { carried } from './carry.ts';
-import { plannedSeconds } from './planner.ts';
+import { plannedSeconds, segmentStats } from './planner.ts';
 import { intentChecks } from './intent.ts';
 import { outputChecks } from './outputs.ts';
 import { cone, toolOf, type Job, type Tool, type Vec3 } from './schema.ts';
@@ -90,15 +90,16 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
   const step = lathe ? 0.1 : Math.max(0.1, (material as MillMaterial | RotaryMaterial).cell * 0.5);
   /**
    * Mill: what stands above the cutter and is wider than it, as cylinders from a height over the
-   * tip up: the holder from the end of the flutes (fluteLength; 0 when not set, the short and safe
-   * guess), the spindle nose from the holder's top. None when neither is given.
+   * tip up: the holder from the typed stick-out, else from the end of the flutes (fluteLength; 0
+   * when not set, the short and safe guess), the spindle nose from the holder's top. None when
+   * neither is given.
    */
   const above = (tool: Tool): { dz: number; r: number; what: string }[] => {
     if (lathe || !tool) return [];
     const out: { dz: number; r: number; what: string }[] = [];
-    const flutes = tool.fluteLength ?? 0;
-    if (tool.holder) out.push({ dz: flutes, r: tool.holder.diameter / 2, what: `T${tool.id}'s holder` });
-    if (job.machine.spindleNose) out.push({ dz: flutes + (tool.holder?.length ?? 0), r: job.machine.spindleNose.diameter / 2, what: 'The spindle nose' });
+    const base = tool.stickOut ?? tool.fluteLength ?? 0;
+    if (tool.holder) out.push({ dz: base, r: tool.holder.diameter / 2, what: `T${tool.id}'s holder` });
+    if (job.machine.spindleNose) out.push({ dz: base + (tool.holder?.length ?? 0), r: job.machine.spindleNose.diameter / 2, what: 'The spindle nose' });
     return out.filter((s) => s.r > (tool.diameter ?? 0) / 2);
   };
   const up = (q: Vec3, dz: number): Vec3 => ({ ...q, z: q.z + dz });
@@ -183,10 +184,12 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
           const q = [from, ...pts].find((q) => inRound(up(q, s.dz), s.r, c!));
           if (q && !p && !t) once({ severity: 'error', code: 'HOLDER_OBSTACLE', message: `${s.what} (Ø${s.r * 2}, from ${s.dz} mm above the tip) runs into ${what} with the tip near ${fmt(q, false)}: keep it clear of ${c === rot.chuck ? 'the jaws' : 'it'}, or use a longer tool.`, opId, move: index });
         }
-      // the holder's size unknown: a cut whose cutter edge comes within a nut's radius of the jaws, below the chuck's top
+      // the holder's size unknown: a cut whose cutter edge comes within a nut's radius of the jaws, with
+      // the nut (from the typed stick-out over the tip, else from the tip) below the chuck's top
       const jaw = rot.chuck.x0 > 0 ? rot.chuck.x0 : rot.chuck.x1;
-      const near = !p && move.type !== 'rapid' && !above(tool).length && pts.find((q) => q.z < rot.chuck.r && Math.abs(q.x - jaw) - r < NUT_R);
-      if (near) once({ severity: 'warning', code: 'ROTARY_NEAR_CHUCK', message: `T${tool.id} cuts ${(Math.abs(near.x - jaw) - r).toFixed(1)} mm from the rotary's jaws, below the chuck's top, near ${fmt(near, false)}: its collet nut may meet the chuck. Keep the cut further from the jaws, or give the tool's holder Ø and length (or the spindle nose) so the exact check runs.`, opId, move: index });
+      const nut = tool.stickOut ?? 0;
+      const near = !p && move.type !== 'rapid' && !above(tool).length && pts.find((q) => q.z + nut < rot.chuck.r && Math.abs(q.x - jaw) - r < NUT_R);
+      if (near) once({ severity: 'warning', code: 'ROTARY_NEAR_CHUCK', message: `T${tool.id} cuts ${(Math.abs(near.x - jaw) - r).toFixed(1)} mm from the rotary's jaws, below the chuck's top, near ${fmt(near, false)}: its collet nut${nut ? ` (from ${nut} mm above the tip)` : ''} may meet the chuck. Keep the cut further from the jaws, or give the tool's holder Ø and length (or the spindle nose) so the exact check runs.`, opId, move: index });
       if (p) once({ severity: 'error', code: 'ROTARY_CHUCK', message: `T${tool.id} runs into the rotary's chuck (Ø${rot.chuck.r * 2}, X${rot.chuck.x0} to X${rot.chuck.x1}) near ${fmt(p, false)}: keep it clear of the jaws.`, opId, move: index });
       if (t) once({ severity: 'error', code: 'TAILSTOCK', message: `T${tool.id} runs into the tailstock (its centre and barrel, Ø${rot.tail!.r * 2}, X${rot.tail!.x0} to X${rot.tail!.x1}) near ${fmt(t, false)}: keep the cuts on the bar, clear of its free end.`, opId, move: index });
     }
@@ -288,6 +291,36 @@ export function simulate(job: Job, program: Program, upTo = Infinity, o: { walls
   return { material, diagnostics };
 }
 
+/**
+ * Mill: per tool, the lowest its tip goes and the least stick-out that keeps the holder above the
+ * highest thing it passes (the block's top or the clamps; round stock: the bar, the rotary's chuck,
+ * a tailstock), rounded up to 0.5 mm plus 2 mm. The setup sheet's "at least N mm out of the holder".
+ */
+export function stickOutNeeded(job: Job, program: Program): Map<number, { zMin: number; need: number }> {
+  const out = new Map<number, { zMin: number; need: number }>();
+  if (job.machine.kind === 'lathe') return out;
+  const st = job.stock;
+  const rot = rotaryOf(job);
+  const round = st.kind === 'round' ? Math.max(st.diameter / 2, rot?.chuck.r ?? 0, rot?.tail?.r ?? 0) : 0;
+  const highest = Math.max(st.kind === 'block' ? st.top : round, ...job.obstacles.map((o) => o.top));
+  segmentStats(program, job.machine).forEach((g, i) => {
+    const tool = program.segments[i]!.tool;
+    const zMin = Math.min(g.zMin, out.get(tool)?.zMin ?? Infinity);
+    if (Number.isFinite(zMin)) out.set(tool, { zMin, need: Math.max(0, Math.ceil((highest - zMin) * 2) / 2) + 2 });
+  });
+  return out;
+}
+
+/** A typed stick-out shorter than the program needs (STICKOUT_SHORT): the holder comes down onto the work. */
+function stickOutChecks(job: Job, program: Program): Diagnostic[] {
+  return [...stickOutNeeded(job, program)].flatMap(([id, { need }]) => {
+    const t = toolOf(job, id);
+    return t?.stickOut !== undefined && t.stickOut < need
+      ? [{ severity: 'warning' as const, code: 'STICKOUT_SHORT', message: `T${id} is set to stand ${t.stickOut} mm out of its holder, but the program needs at least ${need} mm to keep the holder above the work: set it out further, or correct the stick-out.` }]
+      : [];
+  });
+}
+
 /** The last few analyses, by the whole job (its only input), so an equal job is not worked out again. Shared: read them, never change them. */
 const recent = new Map<string, Analysis>();
 // (NaN and Infinity would both write as null)
@@ -315,7 +348,7 @@ export function work(job: Job, part: 1 | 2): Analysis {
     program: gen.program,
     aligned,
     // (program 1 of a measured finish does not make the finished part: the contract is program 2's)
-    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...alignmentChecks(job, gen.program), ...outputChecks(job, gen.program), ...(gen.measure && part === 1 ? [] : intentChecks(job, sim))],
+    diagnostics: [...gen.diagnostics, ...sim.diagnostics, ...stickOutChecks(job, gen.program), ...alignmentChecks(job, gen.program), ...outputChecks(job, gen.program), ...(gen.measure && part === 1 ? [] : intentChecks(job, sim))],
     material: sim.material,
     seconds: plannedSeconds(gen.program, job.machine),
     moves,

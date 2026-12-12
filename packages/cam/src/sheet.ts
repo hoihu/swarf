@@ -7,7 +7,7 @@ import { alignmentLines } from './align.ts';
 import { fixed, type Emitted } from './emit.ts';
 import { opLabel, withIds } from './generate.ts';
 import { TURNS } from './setups.ts';
-import type { Analysis } from './check.ts';
+import { stickOutNeeded, type Analysis } from './check.ts';
 import { MATERIALS } from './materials.ts';
 import { segmentStats } from './planner.ts';
 import { arcPoints, walk, type Program } from './program.ts';
@@ -334,11 +334,8 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
 
   // tools in the order they are called for
   const tools: SheetTool[] = [];
-  // what the holder must clear. Round stock: the bar's top, the rotary's chuck and a tailstock, all
-  // of them wherever the tool cuts (a simple, safe max, not per-move geometry near each).
-  const rot = rotaryOf(job);
-  const round = st.kind === 'round' ? Math.max(st.diameter / 2, rot?.chuck.r ?? 0, rot?.tail?.r ?? 0) : 0;
-  const highest = lathe ? 0 : Math.max(st.kind === 'block' ? st.top : round, ...job.obstacles.map((o) => o.top));
+  // how far each must stand out of its holder (check.ts, which also warns when a typed stick-out is less)
+  const needed = stickOutNeeded(job, p);
   const stops = toolStops(p);
   p.segments.forEach((s, i) => {
     const t = toolOf(job, s.tool);
@@ -356,8 +353,8 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     });
     if (Number.isFinite(zMin)) {
       if (!lathe) {
-        const out = highest - zMin;
-        e.reach = `goes to ${z(zMin)}: at least ${fixed(Math.max(0, Math.ceil(out * 2) / 2) + 2, 1)} mm out of the holder` + (t?.fluteLength && st.kind === 'block' && st.top - zMin > t.fluteLength + 1e-6 ? ` (deeper than its ${fixed(t.fluteLength, 1)} mm of flutes)` : '');
+        const need = needed.get(e.id)!.need;
+        e.reach = `goes to ${z(zMin)}: at least ${fixed(need, 1)} mm out of the holder` + (t?.stickOut !== undefined && t.stickOut < need ? `; you gave ${fixed(t.stickOut, 1)} mm` : '') + (t?.fluteLength && st.kind === 'block' && st.top - zMin > t.fluteLength + 1e-6 ? ` (deeper than its ${fixed(t.fluteLength, 1)} mm of flutes)` : '');
       } else if (t && (t.type === 'drill' || t.type === 'boring' || (t.type === 'threading' && t.internal)) && st.kind === 'bar') {
         e.reach = `goes ${fixed(st.front - zMin, 1)} mm into the bar (to ${z(zMin)})`;
       }

@@ -3028,6 +3028,11 @@
         "length"
        ]
       },
+      "stickOut": {
+       "description": "Mill: how far the tip stands out of the holder, mm (tip to the bottom face of the collet nut or chuck); absent: not known",
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
       "functions": {
        "description": "Ids of the machine's functions this tool switches on while it cuts (flood, mist, air, … or one the machine defines; the job state lists them); absent or []: dry. Never rotary_clamp: only a turn of A switches that",
        "maxItems": 4,
