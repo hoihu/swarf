@@ -334,7 +334,11 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
 
   // tools in the order they are called for
   const tools: SheetTool[] = [];
-  const highest = lathe ? 0 : Math.max(st.kind === 'block' ? st.top : 0, ...job.obstacles.map((o) => o.top));
+  // what the holder must clear. Round stock: the bar's top, the rotary's chuck and a tailstock, all
+  // of them wherever the tool cuts (a simple, safe max, not per-move geometry near each).
+  const rot = rotaryOf(job);
+  const round = st.kind === 'round' ? Math.max(st.diameter / 2, rot?.chuck.r ?? 0, rot?.tail?.r ?? 0) : 0;
+  const highest = lathe ? 0 : Math.max(st.kind === 'block' ? st.top : round, ...job.obstacles.map((o) => o.top));
   const stops = toolStops(p);
   p.segments.forEach((s, i) => {
     const t = toolOf(job, s.tool);
@@ -353,7 +357,7 @@ export function setupSheet(job: Job, analysis: Analysis): Sheet {
     if (Number.isFinite(zMin)) {
       if (!lathe) {
         const out = highest - zMin;
-        e.reach = `goes to ${z(zMin)}: at least ${fixed(Math.ceil(out * 2) / 2 + 2, 1)} mm out of the holder` + (t?.fluteLength && st.kind === 'block' && st.top - zMin > t.fluteLength + 1e-6 ? ` (deeper than its ${fixed(t.fluteLength, 1)} mm of flutes)` : '');
+        e.reach = `goes to ${z(zMin)}: at least ${fixed(Math.max(0, Math.ceil(out * 2) / 2) + 2, 1)} mm out of the holder` + (t?.fluteLength && st.kind === 'block' && st.top - zMin > t.fluteLength + 1e-6 ? ` (deeper than its ${fixed(t.fluteLength, 1)} mm of flutes)` : '');
       } else if (t && (t.type === 'drill' || t.type === 'boring' || (t.type === 'threading' && t.internal)) && st.kind === 'bar') {
         e.reach = `goes ${fixed(st.front - zMin, 1)} mm into the bar (to ${z(zMin)})`;
       }
