@@ -160,10 +160,14 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   report the one `Diagnostic` (`cam/src/diagnostic.ts`).
 - **Checks that work out their own fix** (`cam/src/suggest.ts`, mill): `suggest(job, d)` for
   an `OBSTACLE` or `OUT_OF_RANGE` error on a `mill_pocket_rect` or `mill_contour_rect` takes
-  one side of the rectangle in (`w` or `h`; `x` or `y` with the size, so the far side stays), in
-  0.1 mm steps up to half the size, bisecting with the uncached analysis as the oracle (at most
-  20 analyses, 1.5 s), and returns the smallest edit after which the job has no error at all
-  and the op still parses: "Ends at X45 instead of X50: clears clamp 1 by 0.00 mm." It is
+  one side of the rectangle in (`w` or `h`; `x` or `y` with the size, so the far side stays); on
+  a `mill_pocket_circle` it makes the `diameter` smaller about the same centre (never below the
+  tool's Ø; the centre does not move). It goes in 0.1 mm steps up to half the size, bisecting
+  with the uncached analysis as the oracle (at most 20 analyses, 1.5 s), and finds the smallest
+  edit after which the job has no error at all and the op still parses. Then it takes that a
+  further 0.5 mm in (1 mm on a diameter), if the job is still clean there and within the bound:
+  "Ends at X44.5 instead of X50: clears clamp 1 by 0.50 mm." If not, or the budget runs out
+  there, it offers the edit right at the limit and says "… with no margin to spare". It is
   `null` otherwise, and for warnings, other codes, the lathe and jobs with several setups.
   Only the failing op's own sides change, never a check, limit, machine, clamp, stock or tool,
   and it runs after the checks, so it changes nothing that blocks. The agent's checks text
