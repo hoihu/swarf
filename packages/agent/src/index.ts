@@ -1,6 +1,6 @@
 export * from './types.ts';
 export { Agent } from './loop.ts';
-export { CAM_TOOLS, runCamTool, formatDiagnostics, type JobPort } from './tools.ts';
+export { CAM_TOOLS, ProblemReport, runCamTool, formatDiagnostics, type JobPort } from './tools.ts';
 export { SYSTEM_PROMPT, formatJobContext } from './prompt.ts';
 export { DEMO_SCRIPTS, DEMO_FALLBACK } from './demo.ts';
 export { API_SERVICES, apiProblem, apiProvider, apiService, type ApiChoice, type ApiServiceId } from './providers/services.ts';

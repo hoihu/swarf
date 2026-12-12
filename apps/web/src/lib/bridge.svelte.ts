@@ -114,7 +114,7 @@ class Bridge {
           break;
         case 'call': {
           const r = runTabTool(
-            { get: () => $state.snapshot(store.job) as Job, set: (j: Job) => store.set(j, !this.batch), pictures: () => this.pictures },
+            { get: () => $state.snapshot(store.job) as Job, set: (j: Job) => store.set(j, !this.batch), pictures: () => this.pictures, report: (r) => store.report(r) },
             msg.tool,
             msg.input,
           );

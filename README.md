@@ -62,6 +62,12 @@ bottom.
 
 By default the chat uses the chosen coding agent whenever the server is running and has it, and the API otherwise.
 
+Whichever assistant answers (and Claude Code through MCP) can note a problem with swarf itself, an
+unexpected refusal, an unclear message, a missing feature or an idea, with `report_problem`. It
+changes nothing in the job; the notes collect under **Assistant feedback** at the top of the
+Assistant pane (kept in this browser, `apps/web/src/lib/feedback.ts`), each with Dismiss and
+**Open as GitHub issue**, which opens a prefilled issue for you to check and submit; nothing is sent by itself.
+
 ## Claude Code in the terminal drives the app (MCP)
 
 swarf ships a small MCP server. Claude Code starts it; it relays every tool call to the open app

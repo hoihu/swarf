@@ -2,8 +2,9 @@
  * App state: the job (persisted in this browser), its analysis, undo history and the API choice.
  */
 import { EXAMPLES, Job, analyze, emit, leftAfter, runnable, type Analysis, type Emitted, type Refused, type RestLeft, type Runnable } from '@swarf/cam';
-import { API_SERVICES, isHarnessId, type ApiChoice, type HarnessId } from '@swarf/agent';
+import { API_SERVICES, isHarnessId, type ApiChoice, type HarnessId, type ProblemReport } from '@swarf/agent';
 import { load, save } from './persist.ts';
+import { addFeedback, loadFeedback, saveFeedback, type Feedback } from './feedback.ts';
 
 const JOB_KEY = 'swarf.job';
 const API_KEY = 'swarf.api';
@@ -99,6 +100,19 @@ class Store {
     this.history = this.history.slice(0, -1);
     this.job = prev;
     save(JOB_KEY, prev);
+  }
+
+  /** What the assistant reported about swarf itself (feedback.ts), kept in this browser. Changes no job. */
+  feedback = $state.raw<Feedback[]>(loadFeedback());
+
+  report(r: ProblemReport): 'noted' | 'duplicate' {
+    const { list, result } = addFeedback(this.feedback, r, this.job.name, new Date().toISOString());
+    saveFeedback((this.feedback = list));
+    return result;
+  }
+
+  dismiss(f: Feedback): void {
+    saveFeedback((this.feedback = this.feedback.filter((x) => x !== f)));
   }
 
   setApi(api: ApiChoice): void {

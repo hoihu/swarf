@@ -7,6 +7,7 @@
   import { bridge } from './bridge.svelte.ts';
   import { miniMarkdown } from './markdown.ts';
   import { prepare, type Attached } from './pictures.ts';
+  import { issueUrl, kindLabel } from './feedback.ts';
 
   let { onSettings }: { onSettings: () => void } = $props();
 
@@ -82,6 +83,7 @@
         }
         store.set(j, false);
       },
+      report: (r) => store.report(r),
     },
   });
 
@@ -324,6 +326,28 @@ ${formatDiagnostics(store.ready.ok ? [] : store.ready.errors)}`;
     {#if items.length}<button class="link" onclick={clear}>New conversation</button>{/if}
   </header>
 
+  {#if store.feedback.length}
+    <details class="feedback">
+      <summary>Assistant feedback <span class="badge">{store.feedback.length}</span></summary>
+      <p class="muted small">Problems and ideas the assistant noted about swarf itself. Nothing is sent: open one as a GitHub issue to review and submit it there.</p>
+      <ul>
+        {#each store.feedback.toReversed() as f (f)}
+          <li>
+            <p class="fh"><span class="kind">{kindLabel(f.kind)}</span> <b>{f.title}</b>{#if f.count > 1}<span class="muted"> ×{f.count}</span>{/if}</p>
+            {#if f.tried}<p><span class="muted">Tried:</span> {f.tried}</p>{/if}
+            <p><span class="muted">Happened:</span> {f.happened}</p>
+            {#if f.helped}<p><span class="muted">Would have helped:</span> {f.helped}</p>{/if}
+            <p class="muted small">{new Date(f.at).toLocaleString()} · {f.job}</p>
+            <div class="options">
+              <a class="btn" href={issueUrl(f)} target="_blank" rel="noopener noreferrer">Open as GitHub issue</a>
+              <button class="btn" onclick={() => store.dismiss(f)}>Dismiss</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+
   <div class="log" bind:this={log}>
     {#if !items.length}
       <div class="intro">
@@ -470,6 +494,14 @@ ${formatDiagnostics(store.ready.ok ? [] : store.ready.errors)}`;
   .review li.del::before { content: '−'; color: var(--err); }
   .review li.chg::before { content: '~'; color: var(--warn); }
   .review li span { display: block; padding-left: 14px; color: var(--ink-3); }
+  .feedback { flex: none; max-height: 40%; overflow: auto; border-bottom: 1px solid var(--line); padding: 6px 14px; font-size: 12.5px; }
+  .feedback summary { cursor: pointer; font-weight: 600; }
+  .feedback .badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); text-align: center; font-size: 11.5px; }
+  .feedback ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .feedback li { border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 9px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .feedback li p { margin: 0 0 3px; }
+  .feedback .kind { color: var(--warn); font-weight: 600; }
+  .feedback a.btn { text-decoration: none; }
   .compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); flex: none; }
   .compose textarea { flex: 1; resize: none; border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; background: var(--panel); line-height: 1.4; }
 </style>

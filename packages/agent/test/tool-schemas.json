@@ -3168,5 +3168,51 @@
     "options"
    ]
   }
+ },
+ {
+  "name": "report_problem",
+  "description": "Note a problem with swarf itself for the user to read under Assistant feedback: a tool that refused unexpectedly, a message that was unclear, a capability that is missing, something you had to work around. Once per problem. It changes nothing in the job and does not ask the user anything.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "bug",
+      "missing_feature",
+      "confusing",
+      "idea"
+     ],
+     "description": "bug: swarf did something wrong; missing_feature: a capability the job needed; confusing: a tool or message that was unclear; idea: an improvement"
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120,
+     "description": "Short, one line; the same title again counts as the same problem"
+    },
+    "tried": {
+     "description": "What you tried: the tool and its key inputs",
+     "type": "string",
+     "maxLength": 1000
+    },
+    "happened": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1000,
+     "description": "What happened"
+    },
+    "helped": {
+     "description": "What would have helped",
+     "type": "string",
+     "maxLength": 1000
+    }
+   },
+   "required": [
+    "kind",
+    "title",
+    "happened"
+   ]
+  }
  }
 ]

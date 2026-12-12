@@ -37,6 +37,8 @@ export interface JobPort {
   set(job: Job): void;
   /** The pictures the user attached to the message being answered (for agents that cannot be handed them directly). */
   pictures?(): { data: string; mimeType: string }[];
+  /** Keep a problem the assistant reports for the user to read (report_problem); 'duplicate': that title is already kept. */
+  report?(r: ProblemReport): 'noted' | 'duplicate';
 }
 
 export interface ToolOutcome {
@@ -63,7 +65,18 @@ export const TOOL_NAMES = {
   ask: 'ask_user',
   addSetup: 'add_setup',
   switchSetup: 'switch_setup',
+  report: 'report_problem',
 } as const;
+
+/** A problem or an idea the assistant notes for the user about swarf itself (plain text; changes nothing). */
+export const ProblemReport = z.object({
+  kind: z.enum(['bug', 'missing_feature', 'confusing', 'idea']).describe('bug: swarf did something wrong; missing_feature: a capability the job needed; confusing: a tool or message that was unclear; idea: an improvement'),
+  title: z.string().min(1).max(120).describe('Short, one line; the same title again counts as the same problem'),
+  tried: z.string().max(1000).optional().describe('What you tried: the tool and its key inputs'),
+  happened: z.string().min(1).max(1000).describe('What happened'),
+  helped: z.string().max(1000).optional().describe('What would have helped'),
+});
+export type ProblemReport = z.infer<typeof ProblemReport>;
 
 const AddSetupInput = z.object({
   turn: Turn.describe('How the block is turned from the setup in hand: over-y (flipped over left to right, the front stays the front), over-x (flipped over front to back), front-up / back-up / left-up / right-up (that face of the block as it lies now comes on top), quarter (a quarter turn counter-clockwise on the table), none'),
@@ -154,6 +167,11 @@ export const CAM_TOOLS: ToolDefinition[] = [
     name: TOOL_NAMES.ask,
     description: 'Ask the user one question with 2–5 concrete options when a decision has a real trade-off you cannot settle yourself (e.g. which tool, material unknown and it matters). Ends your turn.',
     input_schema: schemaOf(AskUser),
+  },
+  {
+    name: TOOL_NAMES.report,
+    description: 'Note a problem with swarf itself for the user to read under Assistant feedback: a tool that refused unexpectedly, a message that was unclear, a capability that is missing, something you had to work around. Once per problem. It changes nothing in the job and does not ask the user anything.',
+    input_schema: schemaOf(ProblemReport),
   },
 ];
 
@@ -340,6 +358,13 @@ export function runCamTool(port: JobPort, name: string, input: unknown): ToolOut
       } catch (e) {
         return fail('setup', e instanceof Error ? e.message : String(e));
       }
+    }
+    case TOOL_NAMES.report: {
+      const p = ProblemReport.safeParse(input);
+      if (!p.success) return fail('report', `Invalid input: ${zodMessage(p.error)}`);
+      if (!port.report) return fail('report', 'Reporting problems is not available here; mention it in your reply instead.');
+      const dup = port.report(p.data) === 'duplicate';
+      return { content: dup ? 'Already noted for the user under Assistant feedback (counted again). Carry on with the job.' : 'Noted for the user under Assistant feedback. Carry on with the job.', isError: false, label: 'noted feedback', detail: p.data.title };
     }
     default:
       return null;
