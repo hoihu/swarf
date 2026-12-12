@@ -1,5 +1,6 @@
 // N5a: a check error on a mill rectangle works out its own fix, an edit of the operation's own sides.
 // N5b: the fix keeps a margin of 0.5 mm when it can, and a circular pocket gets one too.
+// N5c: a slot gets shorter from either end.
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES, Job, analyze, withIds, errorsOf, suggest, type Diagnostic } from '../src/index.ts';
 import type { JobInput, OperationInput } from '../src/schema.ts';
@@ -130,6 +131,54 @@ describe('suggest: mill_pocket_circle', () => {
   it('a clamp over the centre: no smaller pocket clears it, so no suggestion', () => {
     const job = withOps('mill', [circle()], { obstacles: [{ name: 'clamp 1', x0: 25, y0: 20, x1: 35, y1: 30, top: 5 }] });
     expect(suggest(job, first(job, 'OBSTACLE'))).toBeNull();
+  });
+});
+
+describe('suggest: mill_slot', () => {
+  // along X at Y25 with the Ø6 tool, X10 to X50
+  const slot = (patch: Partial<OperationInput> = {}): OperationInput => ({ type: 'mill_slot', tool: 1, x0: 10, y0: 25, x1: 50, y1: 25, zBottom: -2, ...patch }) as OperationInput;
+  const clamp = { name: 'clamp 1', x0: 45, y0: 15, x1: 60, y1: 35, top: 5 };
+
+  it('its end into a clamp: a shorter slot, with 0.5 mm to spare, the other end where it was', () => {
+    const job = withOps('mill', [slot()], { obstacles: [clamp] });
+    const s = suggest(job, first(job, 'OBSTACLE'))!;
+    expect(s).toMatchObject({ opId: 'op1', field: 'x1', from: 50 });
+    expect(s.set).toEqual({ x1: s.to, y1: 25 });
+    expect(s.text).toMatch(/^Ends at X[\d.]+ Y25 instead of X50 Y25: clears clamp 1 by 0\.[5-6]\d mm\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+    expect(errors(edited(job, 'op1', { x1: s.to + 0.6 })).map((d) => d.code)).toContain('OBSTACLE');
+    expect(errors(edited(job, 'op1', { x1: s.to + 0.5 }))).toEqual([]);
+  });
+
+  it('a slant slot into a clamp at its start: the start comes along the slot', () => {
+    // from (12, 12) to (40, 33): the clamp over the start
+    const job = withOps('mill', [slot({ x0: 12, y0: 12, x1: 40, y1: 33 })], { obstacles: [{ ...clamp, x0: 0, y0: 0, x1: 12, y1: 12 }] });
+    const s = suggest(job, first(job, 'OBSTACLE'))!;
+    expect(s).toMatchObject({ field: 'x0', from: 12 });
+    // still on the line through both ends
+    expect((s.set.y0! - 12) * 28).toBeCloseTo((s.set.x0! - 12) * 21, 4);
+    // the margin is 0.5 mm along the slot; the gap it says is the true one, at a slant to the clamp's corner
+    expect(s.text).toMatch(/^Starts at X[\d.]+ Y[\d.]+ instead of X12 Y12: clears clamp 1 by 0\.[1-6]\d mm\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+  });
+
+  it('past the end of the X travel: a shorter slot inside it', () => {
+    const big: Partial<JobInput> = { stock: { kind: 'block', x: 320, y: 100, z: 15, top: 0 } };
+    const job = withOps('mill', [slot({ x0: 260, x1: 305 })], big);
+    const s = suggest(job, first(job, 'OUT_OF_RANGE'))!;
+    expect(s).toMatchObject({ field: 'x1', from: 305 });
+    expect(s.text).toMatch(/^Ends at X[\d.]+ Y25 instead of X305 Y25: stays inside the machine's travel\.$/);
+    expect(errors(edited(job, 'op1', s.set))).toEqual([]);
+    expect(errors(edited(job, 'op1', { x1: s.to + 0.6 })).map((d) => d.code)).toContain('OUT_OF_RANGE');
+  });
+
+  it('a slot that would have to get shorter than the tool: no suggestion', () => {
+    // 10 mm long; only an end at X14.5 or less clears a clamp at X17.5, leaving 4.5 mm, less than Ø6
+    const job = withOps('mill', [slot({ x1: 20 })], { obstacles: [{ ...clamp, x0: 17.5 }] });
+    expect(suggest(job, first(job, 'OBSTACLE'))).toBeNull();
+    // the same clamp with room: a suggestion
+    const long = withOps('mill', [slot({ x1: 30 })], { obstacles: [{ ...clamp, x0: 27.5 }] });
+    expect(suggest(long, first(long, 'OBSTACLE'))).not.toBeNull();
   });
 });
 
