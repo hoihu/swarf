@@ -1,10 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { distort, glProjection, glView, pixelToRay, project, quadCenter, rodrigues, shiftPose, tipOffset, undistortNormalized, type Lens, type Pose, type V3 } from '../src/lib/camera/geometry.ts';
 
 const lens: Lens = { width: 1280, height: 720, fx: 1100, fy: 1095, cx: 652, cy: 347, dist: [-0.12, 0.06, 0.0008, -0.0005, 0.0] };
 const pose: Pose = { R: rodrigues([1.9, 0.3, -0.2]), t: [-40, 30, 420] };
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** A repeatable stand-in for Math.random: with fresh draws every run, about 1 run in 200 clicked
+ * badly enough (half-pixel errors piling up) to put the overlay just over a pixel off. */
+function seeded(seed = 5) {
+  let s = seed;
+  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
+}
+let random = seeded();
+beforeEach(() => {
+  random = seeded();
+});
+const rnd = (a: number, b: number) => a + random() * (b - a);
 const points = (n: number): V3[] => Array.from({ length: n }, () => [rnd(-60, 60), rnd(-60, 60), rnd(-40, 40)]);
 
 describe('camera geometry', () => {
