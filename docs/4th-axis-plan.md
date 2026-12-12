@@ -258,7 +258,7 @@ No existing check is changed or weakened. Round stock on a rotary adds these.
 | `A_RANGE` | error | an angle outside the rotary's travel, when it is not continuous. |
 | `ROTARY_CHUCK` | error | any move, rapids too, brings the tool into the chuck's cylinder. |
 | `TAILSTOCK` | error | the same for the tailstock's centre and barrel. |
-| `ROTARY_NEAR_CHUCK` | warning | built (S7b): when neither the tool's holder nor the spindle nose is given, a cut (not a rapid) whose cutter edge is within a collet nut's radius of the jaws, on the bar side, below the chuck's top: the nut may meet the chuck. Once per operation. The radius is 25 mm (an ER32 nut, Ø50, the larger and safer guess; 17 mm, an ER20's, was the first plan). When their sizes are given the holder check (S7/G9, `HOLDER_OBSTACLE`) checks them exactly instead. |
+| `ROTARY_NEAR_CHUCK` | warning | built (S7b): when neither the tool's holder nor the spindle nose is given, a cut (not a rapid) whose cutter edge is within a collet nut's radius of the jaws, on the bar side, below the chuck's top: the nut may meet the chuck. Once per operation. The radius is 25 mm (an ER32 nut, Ø50, the larger and safer guess; 17 mm, an ER20's, was the first plan). When their sizes are given the holder check (S7/G9, `HOLDER_OBSTACLE`) checks them exactly instead. The flute length does not quiet it (S7c, docs/decisions/S7c-near-chuck-flute-gap.md): it is not the tool's stick-out. |
 | `A_SPEED` | error | wrapped phase: a move asks A to turn faster than `rotary.maxRate`. The generator lowers the feed first and notes it (`SPEED_LIMIT`), so this is a second line of defence. |
 | `WRAP_OFF_AXIS` | error | wrapped phase: a wrapped move with the tool not over the axis (Y ≠ 0). |
 
