@@ -162,7 +162,9 @@ user text ──► agent ──tool calls──► Job (zod-validated)
   an `OBSTACLE` or `OUT_OF_RANGE` error on a `mill_pocket_rect` or `mill_contour_rect` takes
   one side of the rectangle in (`w` or `h`; `x` or `y` with the size, so the far side stays); on
   a `mill_pocket_circle` it makes the `diameter` smaller about the same centre (never below the
-  tool's Ø; the centre does not move). It goes in 0.1 mm steps up to half the size, bisecting
+  tool's Ø; the centre does not move); on a `mill_slot` it brings one end along the slot towards
+  the other (never shorter than the tool's Ø; the slot does not move or turn; a `mill_face` has
+  no sides of its own and gets none). It goes in 0.1 mm steps up to half the size, bisecting
   with the uncached analysis as the oracle (at most 20 analyses, 1.5 s), and finds the smallest
   edit after which the job has no error at all and the op still parses. Then it takes that a
   further 0.5 mm in (1 mm on a diameter), if the job is still clean there and within the bound:
