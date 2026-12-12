@@ -13,7 +13,18 @@
  * and so is M7 on a build without it (`m7: false`). A reset clears aux unless `resetClearsAux: false`.
  * Which errors a real grblHAL gives for these is still to be read.
  *
- * Not modelled: acceleration, arcs as arcs (G2/G3 go straight to their end point), limits.
+ * Soft limits, as grblHAL does them: with $20=1 (refused, error:10, unless homing is on, $22 bit 0)
+ * and the machine homed ($H, or `homed`), a motion whose target is outside the travel raises
+ * ALARM:2 without moving: what was queued stops, spindle and coolant off, and nothing but a reset
+ * and the status is answered until a reset; after it the alarm stays until $X. A jog ($J=) outside
+ * gives error:15 and does not move. The travel is grblHAL's work envelope (limits_set_work_envelope
+ * in its machine_limits.c): from -$130 to 0 (Y $131, Z $132), less the pull-off $27 at both ends
+ * when hard limits are on ($21); with "set machine origin to 0" ($22 bit 3) and the homing direction
+ * ($23) negative for the axis, from 0 to +travel instead. A travel of 0 leaves the axis unlimited,
+ * as does A (no travel here: $133=0). G2/G3 are checked at their end point only.
+ * $H marks the machine homed and does not move it; other $n=v lines are kept and change nothing.
+ *
+ * Not modelled: acceleration, arcs as arcs (G2/G3 go straight to their end point), hard limits.
  * Lathe mode: X in reports and words is a diameter (G7), as swarf assumes grblHAL reports it.
  *
  * Four axes (`axes: 4`): a rotary A in degrees, in G0/G1, $J=, G10 L2/L20, four numbers in MPos,
@@ -48,6 +59,10 @@ export interface SimOptions {
   m7?: boolean;
   /** Does a reset switch the aux outputs off? Default true. */
   resetClearsAux?: boolean;
+  /** Settings ($n=v) to start with, e.g. { 22: 1, 20: 1, 130: 200 } for soft limits. Default: soft limits off. */
+  settings?: Record<number, number>;
+  /** Start homed (as after $H). */
+  homed?: boolean;
 }
 
 type V3 = [number, number, number];
@@ -101,6 +116,11 @@ export class SimGrbl implements Transport {
   /** Lines held back while a probing move or a dwell runs (grbl parses nothing else meanwhile). */
   #held: string[] = [];
   #alarm = false;
+  /** ALARM:2 (a critical event): nothing but a reset and the status until a reset. */
+  #blocked = false;
+  /** Settings by number ($20 soft limits, $21 hard limits, $22 homing, $23 homing direction, $27 pull-off, $130–$132 travel). */
+  #settings = new Map<number, number>([[20, 0], [21, 0], [22, 0], [23, 0], [27, 1], [130, 200], [131, 200], [132, 200]]);
+  #homed: boolean;
   /** Flood (M8) and mist (M7) outputs. */
   flood = false;
   mist = false;
@@ -130,6 +150,8 @@ export class SimGrbl implements Transport {
     this.aux = Array<boolean>(o.auxOutputs ?? 4).fill(false);
     this.#m7 = o.m7 ?? true;
     this.#resetClearsAux = o.resetClearsAux ?? true;
+    for (const [k, v] of Object.entries(o.settings ?? {})) this.#settings.set(Number(k), v);
+    this.#homed = o.homed ?? false;
     this.#timer = setInterval(() => this.#tick(), 10);
     setTimeout(() => this.#emit('\r\nGrblHAL 1.1f [\'$\' or \'$HELP\' for help]\r\n'), 0);
   }
@@ -198,6 +220,7 @@ export class SimGrbl implements Transport {
       return;
     }
     if (data === RT.reset) {
+      this.#blocked = false;
       this.spindleOverride = this.feedOverride = this.rapidOverride = 100;
       this.#queue = [];
       this.#held = [];
@@ -210,6 +233,7 @@ export class SimGrbl implements Transport {
       this.#absolute = true;
       return this.#emit('\r\nGrblHAL 1.1f [\'$\' or \'$HELP\' for help]\r\n');
     }
+    if (this.#blocked) return; // grblHAL drops what comes until the reset
     for (const raw of data.split('\n')) {
       const line = raw.trim();
       if (line) this.#held.push(line);
@@ -270,6 +294,18 @@ export class SimGrbl implements Transport {
     if (line === '$$') return (this.axes === 4 ? '$133=0\r\n$376=8' : '$376=0') + '\r\nok';
     if (line === '$#') return `[G54:${this.#nums(this.wco, this.wcoA)}]\r\nok`;
     if (line.startsWith('$J=')) return this.#gcode(line.slice(3), true);
+    if (line === '$H') {
+      // homing marks the machine homed; it does not move (the sim has no switches)
+      if (this.#homing) this.#homed = true;
+      return 'ok';
+    }
+    const set = /^\$(\d+)=(-?\d+(?:\.\d*)?)$/.exec(line);
+    if (set) {
+      const [n, v] = [Number(set[1]), Number(set[2])];
+      if (n === 20 && v && !this.#homing) return 'error:10';
+      this.#settings.set(n, v);
+      return 'ok';
+    }
     if (line.startsWith('$')) return 'ok';
     return this.#gcode(line, false);
   }
@@ -375,21 +411,53 @@ export class SimGrbl implements Transport {
     });
     const fromA = this.#endA();
     const toA = a === null ? fromA : !absolute ? fromA + a : machineCoords ? a : a + this.wcoA;
+    const outside = this.#outside(to);
+    if (outside && jog) return 'error:15';
     if (probe) {
       // already touching (or not, for .4/.5) before moving: an alarm for every variant, as grbl does
       if (this.contact(this.#end()) === probe.towards) {
         this.#alarm = true;
         return 'ALARM:4';
       }
+      if (outside) return this.#softLimit();
       this.#auxWithMove();
       this.#queue.push({ to, a: fromA, f: f ?? this.#feed, jog: false, probe });
       return null;
     }
+    if (outside) return this.#softLimit();
     const rapid = !jog && (motion ?? this.#motion) === 0;
     const speed = jog ? f! : rapid ? this.#rapid : this.#feed;
     if (!jog) this.#auxWithMove();
     this.#queue.push({ to, a: toA, f: speed, jog, rapid });
     return 'ok';
+  }
+
+  get #homing(): boolean {
+    return ((this.#settings.get(22) ?? 0) & 1) === 1;
+  }
+
+  /** Is this machine position outside the soft limits? (never with $20=0 or before homing) */
+  #outside(to: V3): boolean {
+    if (!this.#settings.get(20) || !this.#homed) return false;
+    const s = (n: number) => this.#settings.get(n) ?? 0;
+    return to.some((v, i) => {
+      const travel = s(130 + i);
+      if (!(travel > 0)) return false;
+      const pull = s(21) ? s(27) : 0;
+      const [min, max] = s(22) & 8 && s(23) & (1 << i) ? [0, travel - pull] : [-travel + pull, s(22) & 8 ? 0 : -pull];
+      return v < min - 1e-9 || v > max + 1e-9;
+    });
+  }
+
+  /** A motion target outside the soft limits: stop where it is, spindle and coolant off, ALARM:2 until a reset and $X. */
+  #softLimit(): string {
+    this.#queue = [];
+    this.#held = [];
+    this.#pendingAux = [];
+    this.spindle = 0;
+    this.flood = this.mist = false;
+    this.#alarm = this.#blocked = true;
+    return 'ALARM:2\r\n[MSG:Reset to continue]';
   }
 
   /** M62/M63 waiting: switch as the next move starts (once those before it are done). */
